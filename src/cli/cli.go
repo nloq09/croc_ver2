@@ -100,7 +100,7 @@ func newApp() *cli.App {
 				}
 				ctx, cancel := context.WithTimeout(c.Context, c.Duration("timeout"))
 				defer cancel()
-				if err := tcp.CheckMultiReadiness(ctx, c.String("relay"), c.String("pass"), parseRelayPorts(c.String("ports"))); err != nil {
+				if err := tcp.CheckMultiReadiness(ctx, c.String("relay"), determinePass(c), parseRelayPorts(c.String("ports"))); err != nil {
 					return err
 				}
 				fmt.Fprintln(os.Stdout, "relay ready: croc protocol, multi capability and password verified")

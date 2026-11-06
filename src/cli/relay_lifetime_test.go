@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +70,16 @@ func TestRelayRoomLifetimeAppliesToControlAndDataPorts(t *testing.T) {
 		if errors.As(err, &timeout) && timeout.Timeout() {
 			t.Fatal("room TTL was not applied on port", port)
 		}
+	}
+	// Readiness must use the same legacy file/whitespace password policy as
+	// relay and transfer commands, rather than authenticate with the filename.
+	passwordFile := filepath.Join(t.TempDir(), "relay-password")
+	if err := os.WriteFile(passwordFile, []byte(" private-ttl-fixture\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := newApp().RunContext(ctx, []string{"croc", "--pass", passwordFile, "--relay", net.JoinHostPort("127.0.0.1", ports[0]),
+		"relay-check", "--ports", strings.Join(ports, ",")}); err != nil {
+		t.Fatal("readiness did not preserve the existing password-file policy:", err)
 	}
 }
 

@@ -92,6 +92,8 @@ func newApp() *cli.App {
 			Description: "send file(s), or folder",
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
+				&cli.BoolFlag{Name: "multi", Usage: "share files with 2..5 receivers using an upgraded self-hosted relay"},
+				&cli.IntFlag{Name: "max-receivers", Value: 5, Usage: "multi session lifetime receiver budget (2..5)"},
 				&cli.BoolFlag{Name: "zip", Usage: "zip folder before sending"},
 				&cli.StringFlag{Name: "code", Aliases: []string{"c"}, Usage: "codephrase used to connect to relay (at least 6 characters)"},
 				&cli.StringFlag{Name: "transport", Value: string(croc.TransportAuto), Usage: "sender file data transport (auto, derp, relay)"},
@@ -613,6 +615,15 @@ func send(c *cli.Context) (err error) {
 		return err
 	}
 	stored := c.Bool("store") || (c.Command != nil && c.Command.Name == "store")
+	if c.Bool("multi") && (stored || !c.IsSet("relay") || c.Bool("local")) {
+		return errors.New("--multi requires explicit --relay and cannot be combined with --store or --local")
+	}
+	if c.IsSet("max-receivers") && !c.Bool("multi") {
+		return errors.New("--max-receivers requires --multi")
+	}
+	if c.Bool("multi") && (c.Int("max-receivers") < 2 || c.Int("max-receivers") > 5) {
+		return errors.New("--max-receivers must be between 2 and 5")
+	}
 	if stored && transport != croc.TransportAuto {
 		return errors.New("--transport must be auto for stored transfers")
 	}
@@ -751,6 +762,12 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
+	if c.Bool("multi") && crocOptions.SharedSecret == "" {
+		crocOptions.SharedSecret, err = croc.GenerateMultiCode()
+		if err != nil {
+			return err
+		}
+	}
 	if shouldExitForUnixSendCode(runtime.GOOS, c.IsSet("code"), classicInsecureMode, envSecret) {
 		fmt.Printf(`On UNIX systems, to send with a custom code phrase,
 you need to set the environmental variable CROC_SECRET:
@@ -842,6 +859,11 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 		emptyFoldersToTransfer = emptyFoldersToTransferInclude
 	}
 
+	if c.Bool("multi") {
+		return croc.SendMulti(c.Context, crocOptions, c.Int("max-receivers"), minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
+			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d receivers, 30 minute lifetime).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), crocOptions.RelayAddress, code)
+		})
+	}
 	cr, err := croc.NewCtx(c.Context, crocOptions)
 	if err != nil {
 		return
@@ -1111,6 +1133,17 @@ Run croc with no argument and paste the link at the prompt, or use:
 	}
 	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
 		return receiveStored(c, crocOptions.SharedSecret)
+	}
+	if croc.IsMultiCode(crocOptions.SharedSecret) {
+		if !c.IsSet("relay") {
+			return errors.New("multi-v1 requires an explicit self-hosted --relay")
+		}
+		if c.String("out") != "" {
+			if err := os.Chdir(c.String("out")); err != nil {
+				return err
+			}
+		}
+		return croc.ReceiveMulti(c.Context, crocOptions)
 	}
 	if publicRelayMode {
 		if err = assignPublicRelayForCode(&crocOptions); err != nil {

@@ -46,6 +46,7 @@ type server struct {
 	joinLimitWindow               time.Duration
 	admissionLimits               *admissionLimiter
 	fastAdmission                 *RelayCapabilitySet
+	multi                         multiRegistry
 
 	// stopRoomCleanup chan struct{}
 	// replaced by stop ctx.go
@@ -448,6 +449,11 @@ func (s *server) clientHandshake(c *comm.Comm, deadline, firstMessageDeadline ti
 		err = send([]byte("pong"))
 		return
 	}
+	if bytes.Equal(Abytes, []byte(multiProbe)) {
+		result.room = pingRoom
+		err = send([]byte(multiVersion))
+		return
+	}
 	if request, ok := decodeFastAdmissionRequest(Abytes); ok {
 		if s.fastAdmission == nil {
 			return handshakeResult{}, errors.New("fast admission is unsupported")
@@ -599,6 +605,9 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 			return room, err
 		}
 		return room, ErrAdmissionLimited
+	}
+	if strings.HasPrefix(room, multiPrefix) {
+		return room, s.serveMulti(c, room, sendAdmission)
 	}
 
 	admission := s.admitToRoom(room, c)
@@ -1061,6 +1070,8 @@ func HandshakeTCPServerCapability(c *comm.Comm, password, room string) (banner s
 	if !bytes.Equal(data, []byte("ok")) {
 		if bytes.Equal(data, []byte("rate limited")) {
 			err = ErrAdmissionLimited
+		} else if strings.HasPrefix(room, multiPrefix) && (string(data) == "multi session full: max-receivers reached" || string(data) == "multi session closed or unknown; check invitation" || string(data) == "multi sender disconnected" || string(data) == "multi session unavailable") {
+			err = errors.New(string(data))
 		} else {
 			err = fmt.Errorf("relay admission rejected")
 		}

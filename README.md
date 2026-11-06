@@ -25,6 +25,40 @@
 
 For more information about `croc`, see [my blog post](https://schollz.com/tinker/croc6/) or read a [recent interview I did](https://console.substack.com/p/console-91).
 
+## Multi-receiver MVP (self-hosted relay)
+
+Share the same files with 2–5 receivers using this fork on the sender, receivers,
+and relay. Each receiver has an independent one-to-one transfer and PAKE key.
+The default `send` and receive commands retain their existing behavior.
+
+```sh
+# Run the upgraded relay; expose both ports to your clients.
+croc relay --host 0.0.0.0 --ports 9009,9010
+
+# Sender: prints one m1-... invitation after creating the parent session.
+croc --relay YOUR_RELAY:9009 send --multi --max-receivers 5 file.zip folder/
+
+# Run on each receiver, and paste the SAME invitation when prompted.
+croc --relay YOUR_RELAY:9009
+```
+
+Use the same `--pass` on relay, sender, and receivers if changing the default
+relay password. `--max-receivers` defaults to 5 and accepts 2–5. It is the total
+number of allocations, including failed transfers: the sender finishes when
+that many transfers settle. Until then it waits for more receivers. Ctrl+C
+closes the parent and cancels children; the parent expires after 30 minutes and
+individual child transfers have a 10 minute timeout. Restart with a new
+invitation to retry failed allocations.
+
+An explicit `--relay` is required. Public relay discovery, local discovery,
+strict DERP, text, QR codes, debug and quiet mode are unsupported in this MVP.
+Older relays receive a capability probe and produce an actionable upgrade error;
+older clients must upgrade to recognize `m1-` invitations. Multi mode cannot be
+combined with `--store`; stored transfers retain their separate lifecycle.
+
+See [the phase 01 implementation report](docs/multi-receiver-phase01.md) for the
+wire protocol, limits, validation results, and reproducible E2E commands.
+
 ![Example](src/install/customization.gif)
 
 ## No-install

@@ -132,6 +132,8 @@ type Options struct {
 	ExtendedClipboard bool
 	NoUpdateCheck     bool
 	Transport         TransportMode `json:",omitempty"`
+	// Child senders suppress invitations and leave shared temporary sources to the parent.
+	multiChild bool
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -1832,7 +1834,7 @@ func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, t
 		webURL = webReceiveURL(c.Options.SharedSecret)
 	}
 	clipboardNotice := ""
-	if !c.Options.DisableClipboard {
+	if !c.Options.DisableClipboard && !c.Options.multiChild {
 		clipboardText := formatClipboardText(c.Options.SharedSecret, flags.String(), c.Options.ExtendedClipboard)
 		if copyToClipboard(clipboardText, true, c.Options.ExtendedClipboard) {
 			clipboardNotice = "code copied to clipboard"
@@ -1842,7 +1844,9 @@ func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, t
 		}
 	}
 	output, colorEnabled := termui.Output(os.Stderr)
-	fmt.Fprint(output, formatSendInstructions(c.Options.SharedSecret, flags.String(), webURL, clipboardNotice, colorEnabled))
+	if !c.Options.multiChild {
+		fmt.Fprint(output, formatSendInstructions(c.Options.SharedSecret, flags.String(), webURL, clipboardNotice, colorEnabled))
+	}
 	if c.Options.ShowQrCode && webURL != "" {
 		showReceiveCommandQrCode(webURL)
 	}
@@ -2440,7 +2444,7 @@ controlLoop:
 		}
 		err = nil
 	}
-	if c.Options.IsSender && state.Successful {
+	if c.Options.IsSender && state.Successful && !c.Options.multiChild {
 		for _, file := range c.FilesToTransfer {
 			if file.TempFile {
 				fmt.Println("Removing " + file.Name)

@@ -117,7 +117,7 @@ func TestMultiVerificationRejectsSpecialSources(t *testing.T) {
 
 func TestMultiLifecyclePendingCancelRejoinAndStop(t *testing.T) {
 	t.Chdir(t.TempDir())
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	relay := startTestRelayWithContext(t, ctx, 1)
 	if err := os.Mkdir("source", 0700); err != nil {
@@ -142,7 +142,9 @@ func TestMultiLifecyclePendingCancelRejoinAndStop(t *testing.T) {
 	senderCtx, stopSender := context.WithCancel(ctx)
 	defer stopSender()
 	go func() {
-		sent <- SendMultiSession(senderCtx, o, MultiConfig{MaxReceivers: 2, JoinTimeout: 700 * time.Millisecond, HistoryTTL: 100 * time.Millisecond, OnEvent: func(e MultiEvent) { events <- e }}, files, folders, total, func(string) { close(ready) })
+		// The timeout must expire the deliberately idle admission, but also allow
+		// a real cold PAKE handshake on shared race-instrumented Windows runners.
+		sent <- SendMultiSession(senderCtx, o, MultiConfig{MaxReceivers: 2, JoinTimeout: 5 * time.Second, HistoryTTL: 100 * time.Millisecond, OnEvent: func(e MultiEvent) { events <- e }}, files, folders, total, func(string) { close(ready) })
 	}()
 	select {
 	case <-ready:
@@ -197,7 +199,20 @@ func TestMultiLifecyclePendingCancelRejoinAndStop(t *testing.T) {
 	receiverCtx, cancelReceiver := context.WithCancel(ctx)
 	received := make(chan error, 1)
 	go func() { received <- ReceiveMulti(receiverCtx, o) }()
-	waitEvent(func(e MultiEvent) bool { return e.Receiver.SentBytes > 0 })
+	func() {
+		for {
+			select {
+			case e := <-events:
+				if e.Receiver.SentBytes > 0 {
+					return
+				}
+			case err := <-received:
+				t.Fatalf("receiver ended before payload progress: %v", err)
+			case <-ctx.Done():
+				t.Fatal("payload progress timeout")
+			}
+		}
+	}()
 	cancelReceiver()
 	if err := <-received; err == nil {
 		t.Fatal("receiver cancellation succeeded unexpectedly")

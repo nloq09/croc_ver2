@@ -163,6 +163,10 @@ race runner had legitimately emitted a third standby message, leaving the old
 fixture with no reader for the selection message. Production transport timing
 is unchanged. Independent native/Python commands run as separate CI steps so
 Windows exit-code handling cannot hide an earlier command failure.
+The existing pending/cancel/rejoin integration fixture also gives cold PAKE
+handshakes 5s instead of 700ms on shared race runners, retains the deliberate
+idle-admission expiry assertion, and fails immediately if its real receiver
+ends before payload progress. Production join/recovery policy is unchanged.
 Required macOS jobs use the standard `macos-15-intel` image after GitHub reported
 ARM64 capacity shortages and cancelled an unallocated `macos-15` job. The test
 matrix retains macOS coverage and all assertions; it does not claim final-commit

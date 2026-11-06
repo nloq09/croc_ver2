@@ -30,6 +30,7 @@ var ErrMessageTooLarge = errors.New("message too large after decompression")
 type Type string
 
 const (
+	TypeMeshManifest           Type = "mesh-manifest-v1"
 	TypeMultiRecoveryRequest   Type = "multi-recovery-request"
 	TypeMultiRecoveryGrant     Type = "multi-recovery-grant"
 	TypeMultiRecoveryReject    Type = "multi-recovery-reject"
@@ -113,6 +114,9 @@ func encodeWithLimit(key []byte, m Message, maxJSONSize int) (b []byte, err erro
 	if isBundle(m.Type) && len(b) > bundle.MaxControlBytes {
 		return nil, fmt.Errorf("%w: bundle control exceeds 16 KiB", ErrMessageTooLarge)
 	}
+	if m.Type == TypeMeshManifest && len(b) > 12*1024*1024 {
+		return nil, fmt.Errorf("%w: mesh control exceeds 12 MiB", ErrMessageTooLarge)
+	}
 	b = compress.Compress(b)
 	if key != nil {
 		log.Debugf("writing %s message (encrypted)", m.Type)
@@ -148,6 +152,9 @@ func DecodeWithLimit(key []byte, b []byte, maxJSONSize int64) (m Message, err er
 		}
 		if err = json.Unmarshal(b, &header); err != nil {
 			return
+		}
+		if header.Type == TypeMeshManifest && len(b) > 12*1024*1024 {
+			return m, fmt.Errorf("%w: mesh control exceeds 12 MiB", ErrMessageTooLarge)
 		}
 		if isBundle(header.Type) {
 			return m, fmt.Errorf("%w: bundle control exceeds 16 KiB", ErrMessageTooLarge)

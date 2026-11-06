@@ -168,6 +168,26 @@ See the [phase05 implementation, tests and benchmark report](docs/multi-receiver
 [threat model](docs/multi-receiver-threat-model.md), and
 [fork release/rollback checklist](docs/multi-release-checklist.md).
 
+### Experimental mesh foundation (phase 01)
+
+```sh
+croc --relay YOUR_RELAY:9009 send --mesh --max-receivers 2 --multi-until 2 dataset.bin
+croc --relay YOUR_RELAY:9009 --out received
+```
+
+`--mesh` is a fork-only experimental manifest/chunk foundation. It implies
+`--multi --multi-resume`, signs one immutable swarm manifest, authenticates it
+over each sender/receiver PAKE control channel and verifies every 32KiB chunk
+with SHA-256 **before writing it**. Whole-file SHA-256 and recovered disk chunks
+are rechecked before completion. New endpoints are required; an old peer gets a
+`mesh-v1` upgrade error. Ordinary single/multi behavior remains unchanged.
+
+This phase has **no discovery, receiver-to-receiver transfer or seeding**. Limits
+are 1024 file/directory entries, 65536 chunks (at most2GiB), and8MiB envelope;
+regular files, zero-byte files and short final chunks are supported. See the
+[architecture/threat model](docs/mesh/architecture.md) and
+[phase report, API and reproducible tests](docs/mesh/phase-01.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

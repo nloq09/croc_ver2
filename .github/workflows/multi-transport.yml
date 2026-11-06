@@ -28,7 +28,9 @@ jobs:
         with:
           python-version: '3.14'
       - name: Race and security regressions
-        run: go test -race ./src/tcp ./src/croc ./src/tailcattransport ./src/cli -run 'Test(Connection|Multi|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
+        run: |
+          go test -race ./src/mesh
+          go test -race ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
       - name: Build independent endpoints and private TLS DERP fixture
         shell: bash
         run: |
@@ -44,6 +46,8 @@ jobs:
           python -B scripts/multi_e2e.py --binary artifacts/croc.exe --resume
           python -B scripts/multi_lifecycle_e2e.py --binary artifacts/croc.exe
           python -B scripts/multi_resume_e2e.py --binary artifacts/croc.exe --rate 4MiB/s
+      - name: Authenticated mesh foundation (no peer sharing)
+        run: python -B scripts/mesh_e2e.py --binary artifacts/croc.exe --fixture artifacts/transport-fixture.exe --output artifacts/mesh.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -66,14 +70,18 @@ jobs:
           python-version: '3.14'
       - name: Build actual historical client and candidate
         run: |
-          mkdir -p artifacts/old artifacts/previous
+          mkdir -p artifacts/old artifacts/previous artifacts/pre-mesh
           git archive ebcdc31b413991e4892260b9f43697eb1797f7ca | tar -x -C artifacts/old
           go build -o artifacts/croc .
           (cd artifacts/old && go build -o ../frozen .)
           git archive a89697817a2753b0231dad92c60cbdbaf0fa2f1e | tar -x -C artifacts/previous
           (cd artifacts/previous && go build -o ../phase04 .)
+          git archive 2db89ffadd836df92f88dc5e884fb8cc29723bc5 | tar -x -C artifacts/pre-mesh
+          (cd artifacts/pre-mesh && go build -o ../phase05 .)
       - name: Compatibility and real relay stop/restart
         run: python -B scripts/multi_ops_e2e.py --binary artifacts/croc --old artifacts/frozen --previous artifacts/phase04 --output artifacts/ops.json
+      - name: Mesh foundation and actual pre-mesh capability rejection
+        run: python -B scripts/mesh_e2e.py --binary artifacts/croc --previous artifacts/phase05 --output artifacts/mesh-compat.json
       - name: Validate existing container and secret-file deployment
         run: |
           sh -n croc-entrypoint.sh

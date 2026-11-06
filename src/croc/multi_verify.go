@@ -54,6 +54,11 @@ func prepareMultiVerification(ctx context.Context, files []FileInfo) ([]FileInfo
 // A final authenticated receipt is sent only after independently hashing the
 // destination files through the existing traversal-safe receive root.
 func (c *Client) verifyMultiFiles() (string, error) {
+	if c.peerMesh {
+		if err := c.verifyMeshFiles(); err != nil {
+			return "", err
+		}
+	}
 	required := c.peerMultiVerification
 	for _, entry := range c.FilesToTransfer {
 		if len(entry.MultiSHA256) > 0 {

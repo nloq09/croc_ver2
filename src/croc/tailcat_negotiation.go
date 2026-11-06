@@ -13,6 +13,7 @@ import (
 	"github.com/schollz/croc/v11/src/bundle"
 	"github.com/schollz/croc/v11/src/comm"
 	log "github.com/schollz/croc/v11/src/logger"
+	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/message"
 	"github.com/schollz/croc/v11/src/redact"
 )
@@ -212,6 +213,9 @@ func (c *Client) activateSecureChannel(attempt *transferAttemptState) (err error
 
 func (c *Client) pakeFeatures() []string {
 	features := []string{inlinePeerMetadataFeature, progressiveFileHashFeature, chunkedFileInfoFeature, stagedTransportFeature, implicitTailcatReadyFeature, bundle.Feature, bundle.NativeFeature}
+	if c.Options.multiChild && (!c.Options.IsSender || len(c.Options.meshManifest) > 0) {
+		features = append(features, mesh.Feature)
+	}
 	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiRecovery != nil) {
 		features = append(features, multiResumeFeature)
 	}

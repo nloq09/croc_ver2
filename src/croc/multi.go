@@ -82,6 +82,7 @@ func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInf
 // MultiConfig controls the lifecycle session. Zero CompletionTarget keeps the
 // sender available until cancellation or Duration; only verified successes count.
 type MultiConfig struct {
+	Mesh                                            bool // experimental sender-manifest/chunk foundation; requires Resume
 	Resume                                          bool
 	MaxReceivers, CompletionTarget                  int
 	Duration, JoinTimeout, ChildTimeout, HistoryTTL time.Duration
@@ -165,6 +166,15 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		return errors.New("invalid multi lifecycle policy")
 	}
 	o.multiLifecycle = !config.legacy
+	if config.Mesh {
+		if config.legacy || !config.Resume {
+			return errors.New("mesh foundation requires multi lifecycle and resume")
+		}
+		files, o.meshManifest, err = prepareMeshManifest(ctx, files, folders)
+		if err != nil {
+			return err
+		}
+	}
 	if !config.legacy && !config.Resume {
 		files, err = prepareMultiVerification(ctx, files)
 		if err != nil {

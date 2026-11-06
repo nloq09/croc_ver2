@@ -114,6 +114,7 @@ func newApp() *cli.App {
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
 				&cli.BoolFlag{Name: "multi", Usage: "share files with 1..20 receivers using an upgraded self-hosted relay"},
+				&cli.BoolFlag{Name: "mesh", Usage: "experimental authenticated manifest/chunk foundation; implies multi + multi-resume; no receiver-to-receiver sharing"},
 				&cli.BoolFlag{Name: "multi-resume", Usage: "enable authenticated per-receiver recovery and encrypted checkpoints (requires --multi)"},
 				&cli.IntFlag{Name: "max-receivers", Aliases: []string{"max-concurrent-receivers"}, Value: 5, Usage: "maximum concurrent multi receivers (1..20; 1 or >5 needs phase04 relay)"},
 				&cli.StringFlag{Name: "max-upload-rate", Value: "0", Usage: "global multi payload budget: integer B/s, MB/s (decimal), MiB/s (binary); 0 unlimited"},
@@ -645,6 +646,17 @@ func send(c *cli.Context) (err error) {
 		return err
 	}
 	stored := c.Bool("store") || (c.Command != nil && c.Command.Name == "store")
+	if c.Bool("mesh") {
+		if (c.IsSet("multi") && !c.Bool("multi")) || (c.IsSet("multi-resume") && !c.Bool("multi-resume")) {
+			return errors.New("--mesh requires multi and multi-resume; cannot explicitly disable them")
+		}
+		if err := c.Set("multi", "true"); err != nil {
+			return err
+		}
+		if err := c.Set("multi-resume", "true"); err != nil {
+			return err
+		}
+	}
 	if c.Bool("multi-resume") && !c.Bool("multi") {
 		return errors.New("--multi-resume requires --multi")
 	}
@@ -958,6 +970,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 			}
 			renderer.Update(termui.MultiRow{Transport: v.Transport, ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
 		}}
+		config.Mesh = c.Bool("mesh")
 		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
 			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)
 		})

@@ -1,0 +1,67 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cases": [
+    {
+      "mode": "compressed",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "croc-relay",
+        "croc-relay"
+      ]
+    },
+    {
+      "mode": "raw-existing-block",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "croc-relay",
+        "croc-relay"
+      ]
+    },
+    {
+      "mode": "hybrid-auto",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "tailcat-direct",
+        "tailcat-direct"
+      ]
+    },
+    {
+      "mode": "tailcat-direct",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "tailcat-direct",
+        "tailcat-direct"
+      ]
+    },
+    {
+      "mode": "default-new-to-phase05",
+      "verified_receivers": 1,
+      "result": "default multi SHA256 PASS"
+    },
+    {
+      "mode": "default-phase05-to-new",
+      "verified_receivers": 1,
+      "result": "default multi SHA256 PASS"
+    },
+    {
+      "mode": "actual-phase05-peer",
+      "result": "clean mesh-v1 upgrade rejection"
+    }
+  ],
+  "sha256": {
+    "fixtures/nested/tail.bin": "d08d6d4510a2c93917034362d533159902206e795abb0371785073cac367085a",
+    "fixtures/payload.bin": "19755cd47ad014019eef5d5087360d3c7808267b76b65bf1539b6508e64a52de",
+    "fixtures/small.bin": "34a15ec9f7e557637913fdef75e4dca9c204eaf18627b08dc504e411197e75bc",
+    "fixtures/zero.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "conditions": "private loopback croc relay; real CLI PAKE/AEAD; 32KiB mesh chunks; no receiver-to-receiver sharing",
+  "binary_sha256": "6b169bb3f9d710e72e383e004e468891d64bf1b9cfa7b519ab1ba413aa5ebd82"
+}

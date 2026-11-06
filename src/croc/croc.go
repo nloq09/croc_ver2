@@ -40,6 +40,7 @@ import (
 	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/compress"
 	"github.com/schollz/croc/v11/src/crypt"
+	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/message"
 	"github.com/schollz/croc/v11/src/models"
 	"github.com/schollz/croc/v11/src/pakekey"
@@ -140,6 +141,7 @@ type Options struct {
 	multiUpload    *uploadLane
 	multiHybrid    bool
 	multiTailcat   tailcatDataTransport
+	meshManifest   []byte // immutable sender snapshot
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -260,6 +262,9 @@ type Client struct {
 	peerMultiVerification      bool
 	peerMultiResume            bool
 	peerMultiHybrid            bool
+	peerMesh                   bool
+	meshSent                   bool // control-owner only
+	meshReceive                atomic.Pointer[meshReceiveState]
 	peerChunkedFileInfo        bool
 	peerStagedTransport        bool
 	peerImplicitTailcatReady   bool
@@ -2610,6 +2615,9 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 			return true, err
 		}
 	}
+	if err = c.validateMeshMetadata(senderInfo); err != nil {
+		return true, err
+	}
 	c.peerMultiVerification = supportsFeature(senderInfo.Features, multiVerificationFeature)
 	if c.lifecycleSnapshot().FileInfoTransferred {
 		return true, errors.New("file metadata was already finalized")
@@ -2833,6 +2841,13 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 		return errors.New("receiver lacks multi lifecycle verification; upgrade receiver")
 	}
 	c.peerMultiResume = supportsFeature(m.Features, multiResumeFeature) && c.Options.multiRecovery != nil
+	c.peerMesh = c.Options.multiChild && supportsFeature(m.Features, mesh.Feature) && (!c.Options.IsSender || len(c.Options.meshManifest) > 0)
+	if c.Options.IsSender && len(c.Options.meshManifest) > 0 && !c.peerMesh {
+		return recoveryError{"receiver lacks mesh-v1; upgrade receiver (no mesh downgrade)"}
+	}
+	if c.peerMesh && !c.peerMultiResume {
+		return recoveryError{"mesh-v1 requires authenticated multi resume"}
+	}
 	c.peerMultiHybrid = supportsFeature(m.Features, multiHybridFeature) && c.Options.multiChild && (!c.Options.IsSender || c.Options.multiHybrid)
 	if c.Options.IsSender && c.Options.multiHybrid && !c.peerMultiHybrid {
 		return recoveryError{"receiver lacks multi-hybrid-v1; upgrade receiver"}
@@ -3165,6 +3180,8 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 		}
 	}
 	switch m.Type {
+	case message.TypeMeshManifest:
+		err = c.processMeshManifest(m.Bytes)
 	case message.TypeMultiRecoveryRequest, message.TypeMultiRecoveryGrant, message.TypeMultiRecoveryReject, message.TypeMultiRecoveryChallenge, message.TypeMultiRecoveryProof:
 		err = c.processRecovery(m)
 		if err == nil && c.peerMultiHybrid && c.Options.multiRecovery.ready && !c.Options.multiRecovery.transportStarted {
@@ -3364,6 +3381,9 @@ func (c *Client) updateIfSenderChannelSecured() (err error) {
 				return
 			}
 			c.nextReconnectRoom = nextReconnectRoom
+		}
+		if err := c.sendMeshManifest(); err != nil {
+			return err
 		}
 		err = c.sendSenderInfo(SenderInfo{
 			FilesToTransfer:        c.FilesToTransfer,
@@ -3916,7 +3936,11 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 				return
 			}
 		}
-		_, err = receiveFile.WriteAt(data[8:], positionInt64)
+		if c.peerMesh {
+			err = c.acceptMeshChunk(fileIndex, receiveFile, positionInt64, data[8:])
+		} else {
+			_, err = receiveFile.WriteAt(data[8:], positionInt64)
+		}
 		if err != nil {
 			attempt.report(err)
 			return

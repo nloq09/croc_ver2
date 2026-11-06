@@ -1,0 +1,53 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cases": [
+    {
+      "mode": "compressed",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "croc-relay",
+        "croc-relay"
+      ]
+    },
+    {
+      "mode": "raw-existing-block",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "croc-relay",
+        "croc-relay"
+      ]
+    },
+    {
+      "mode": "hybrid-auto",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "tailcat-direct",
+        "tailcat-direct"
+      ]
+    },
+    {
+      "mode": "tailcat-direct",
+      "verified_receivers": 2,
+      "files_each": 4,
+      "chunks_each": 68,
+      "transports": [
+        "tailcat-direct",
+        "tailcat-direct"
+      ]
+    }
+  ],
+  "sha256": {
+    "fixtures/nested/tail.bin": "d08d6d4510a2c93917034362d533159902206e795abb0371785073cac367085a",
+    "fixtures/payload.bin": "19755cd47ad014019eef5d5087360d3c7808267b76b65bf1539b6508e64a52de",
+    "fixtures/small.bin": "34a15ec9f7e557637913fdef75e4dca9c204eaf18627b08dc504e411197e75bc",
+    "fixtures/zero.bin": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "conditions": "private loopback croc relay; real CLI PAKE/AEAD; 32KiB mesh chunks; no receiver-to-receiver sharing",
+  "binary_sha256": "9c43c58189d881159636acaedeb058f5e45b65600fd8da227c9d4d0fb82dac21"
+}

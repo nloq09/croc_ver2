@@ -1,0 +1,16 @@
+{
+  "cases": [
+    "old-old: SHA256 PASS",
+    "new-old: SHA256 PASS",
+    "old-new: SHA256 PASS",
+    "new-new: SHA256 PASS",
+    "new default multi resume / phase04 receiver: SHA256 PASS",
+    "explicit new hybrid / phase04 receiver: clean capability/upgrade error",
+    "new multi / frozen pre-multi relay: clean upgrade error",
+    "five active receivers / relay stop + restart: bounded errors, no false completion, stale parent rejected"
+  ],
+  "sha256": "9bb89d38d1665b524fdc2aa75838c7b8e71d8904144d4b061700b88f61a61fe5",
+  "old_binary_sha256": "c5a49d2cc31b838aaf151b20ba68b7a6a99251919fbfb9bcc1f12f444294a3b2",
+  "conditions": "native processes, explicit private loopback relay; no public endpoints",
+  "platform": "Windows-11-10.0.26200-SP0"
+}

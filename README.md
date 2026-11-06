@@ -74,6 +74,41 @@ Upgrade sender, receivers and relay for phase 02. See the
 negotiation, cleanup and reproducible E2E commands. The
 [phase 01 report](docs/multi-receiver-phase01.md) records the original MVP.
 
+### Independent resume and receiver restart (phase 03)
+
+Enable recovery on the sender, using phase 03 binaries on sender and receivers
+and a phase 02-or-newer self-hosted relay:
+
+```sh
+croc --relay YOUR_RELAY:9009 send --multi --multi-resume --max-receivers 3 --multi-until 3 large-file.zip
+
+# Each receiver uses its own existing output directory and pastes the same invitation.
+croc --relay YOUR_RELAY:9009 --out receive-C
+```
+
+Temporary connection loss retries automatically. After killing/restarting a
+receiver, run the same receive command with the **same invitation and output
+directory**. The sender stays running; the other receivers continue normally.
+An encrypted `.croc-resume/` checkpoint restores the receiver's identity. Token
+and key material never appear in process arguments. Previously accepted metadata
+does not prompt again for that unchanged transfer.
+
+Recovery requires both the invitation and that receiver's checkpoint. Treat the
+checkpoint directory as private; do not share it. Each attempt uses a fresh child
+room and PAKE key. Existing disk blocks are rehashed against the authenticated
+source manifest before being skipped; no filename, size or zero-byte heuristic is
+treated as proof. The final whole-file SHA-256 check remains mandatory.
+
+The recovery window is two minutes after disconnect, bounded by the parent TTL,
+with five leases per receiver identity including its first transfer. Existing
+100-per-session / 20-per-source admission limits also count reconnects. Corrupt
+or missing checkpoints safely start a new identity and revalidate disk bytes;
+valid but wrong, expired or completed tokens are rejected. Sender restart recovery
+is not supported. `.croc-resume` and short-name aliases are reserved in multi mode.
+
+Progress adds `attempt` and `recovered` bytes; total upload still includes all
+attempts. See [the resume report and runnable E2E](docs/multi-receiver-resume.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

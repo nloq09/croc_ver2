@@ -29,6 +29,8 @@ type ReceiverTransition struct {
 	Reason string
 }
 type ReceiverSnapshot struct {
+	RecoveredBytes                                    int64
+	Attempt                                           int
 	SessionID, ReceiverID                             string
 	State                                             ReceiverState
 	TotalBytes, SentBytes, VerifiedBytes, UploadBytes int64
@@ -46,16 +48,48 @@ type MultiEvent struct {
 // receiverTracker contains no networking or renderer. Updates are bounded and
 // terminal transitions are first-writer-wins, including completion/cancel races.
 type receiverTracker struct {
-	mu            sync.Mutex
-	value         ReceiverSnapshot
-	now           func() time.Time
-	authenticated chan struct{}
-	authOnce      sync.Once
-	cancelAck     chan struct{}
-	cancelAckOnce sync.Once
-	lifecyclePeer atomic.Bool
-	outcome       ReceiverState
-	outcomeReason string
+	mu             sync.Mutex
+	value          ReceiverSnapshot
+	now            func() time.Time
+	authenticated  chan struct{}
+	authOnce       sync.Once
+	cancelAck      chan struct{}
+	cancelAckOnce  sync.Once
+	lifecyclePeer  atomic.Bool
+	outcome        ReceiverState
+	outcomeReason  string
+	recoveredFiles map[int]int64
+}
+
+func (t *receiverTracker) recoveryCompleted() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.outcome == ReceiverCompleted || t.value.State == ReceiverCompleted
+}
+func (t *receiverTracker) bindRecovery(id string, attempt int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.value.ReceiverID = id
+	t.value.Attempt = attempt
+}
+func (t *receiverTracker) recovered(index int, n int64) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.value.State.Terminal() {
+		return
+	}
+	if t.recoveredFiles == nil {
+		t.recoveredFiles = make(map[int]int64)
+	}
+	t.value.RecoveredBytes += n - t.recoveredFiles[index]
+	t.recoveredFiles[index] = n
+	if t.outcome == "" {
+		t.value.VerifiedBytes = t.value.RecoveredBytes
+	}
+	t.value.UpdatedAt = t.now()
 }
 
 func newReceiverTracker(session, id string, total int64, now func() time.Time) *receiverTracker {

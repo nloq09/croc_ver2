@@ -8,6 +8,7 @@ import hashlib
 import os
 from pathlib import Path
 import secrets
+import re
 import socket
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', required=True)
+    parser.add_argument('--resume', action='store_true')
     args = parser.parse_args()
     binary = str(Path(args.binary).resolve())
     with tempfile.TemporaryDirectory(prefix='croc-multi-') as tmp:
@@ -43,13 +45,16 @@ def main():
             process = subprocess.Popen([binary, *arguments], stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=log, env=env, cwd=root)
             processes.append(process)
+            process.croc_log_path = root / (name + '.log')
             return process
 
         def wait(process, name):
             result = process.wait(timeout=90)
             if result:
-                # Avoid leaking codes or derived secrets from process logs.
-                raise AssertionError(f'{name} exited {result}; inspect locally with a debugger')
+                tail = process.croc_log_path.read_text(errors='replace')[-5000:]
+                tail = tail.replace(code, '[invitation]')
+                tail = re.sub(r'\b[0-9a-fA-F]{64}\b', '[opaque]', tail)
+                raise AssertionError(f'{name} exited {result}:\n{tail}')
 
         common = ['--relay', address, '--yes', '--ignore-stdin', '--disable-clipboard']
         try:
@@ -75,6 +80,8 @@ def main():
                 code = 'm1-' + secrets.token_hex(32) if count > 1 else '1234-e2e-single'
                 name = f'sender-{count}'
                 flags = ['--multi', '--max-receivers', str(count), '--multi-until', str(count)] if count > 1 else ['--no-local', '--transport', 'relay']
+                if args.resume and count > 1:
+                    flags.append('--multi-resume')
                 sender = start(name, [*common, 'send', *flags, *map(str, paths)], code)
                 deadline = time.monotonic() + 15
                 while True:

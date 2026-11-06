@@ -94,6 +94,7 @@ func newApp() *cli.App {
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
 				&cli.BoolFlag{Name: "multi", Usage: "share files with 2..5 receivers using an upgraded self-hosted relay"},
+				&cli.BoolFlag{Name: "multi-resume", Usage: "enable authenticated per-receiver recovery and encrypted checkpoints (requires --multi)"},
 				&cli.IntFlag{Name: "max-receivers", Value: 5, Usage: "maximum concurrent multi receivers (2..5)"},
 				&cli.IntFlag{Name: "multi-until", Usage: "stop after this many verified multi completions (1..20); zero waits for Ctrl+C or duration"},
 				&cli.DurationFlag{Name: "multi-duration", Value: tcp.MultiTTL, Usage: "maximum multi session duration (up to 30m)"},
@@ -618,6 +619,9 @@ func send(c *cli.Context) (err error) {
 		return err
 	}
 	stored := c.Bool("store") || (c.Command != nil && c.Command.Name == "store")
+	if c.Bool("multi-resume") && !c.Bool("multi") {
+		return errors.New("--multi-resume requires --multi")
+	}
 	if c.Bool("multi") && (stored || !c.IsSet("relay") || c.Bool("local")) {
 		return errors.New("--multi requires explicit --relay and cannot be combined with --store or --local")
 	}
@@ -871,7 +875,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 	if c.Bool("multi") {
 		progressOutput, _ := termui.Output(os.Stderr)
 		renderer := &termui.MultiRenderer{Writer: progressOutput, TTY: term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"}
-		config := croc.MultiConfig{MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnEvent: func(event croc.MultiEvent) {
+		config := croc.MultiConfig{Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnEvent: func(event croc.MultiEvent) {
 			v := event.Receiver
 			if renderer.TTY {
 				if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
@@ -882,7 +886,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 				renderer.Remove(v.ReceiverID, event.TotalUploadBytes)
 				return
 			}
-			renderer.Update(termui.MultiRow{ID: v.ReceiverID, State: string(v.State), Sent: v.SentBytes, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
+			renderer.Update(termui.MultiRow{ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
 		}}
 		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
 			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)

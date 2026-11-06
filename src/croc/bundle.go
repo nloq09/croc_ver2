@@ -238,6 +238,9 @@ func (c *Client) removeBundleStage() error {
 
 func (c *Client) senderManifestFeatures() []string {
 	features := []string{perFileCompressionFeature, bundle.Feature}
+	if c.Options.multiRecovery != nil && c.Options.IsSender {
+		features = append(features, multiResumeFeature)
+	}
 	if c.Options.multiLifecycle {
 		features = append(features, multiVerificationFeature)
 	}
@@ -280,6 +283,9 @@ func (c *Client) acceptBundleManifest(info SenderInfo) error {
 }
 
 func (c *Client) bundleTransferEligible() bool {
+	if c.peerMultiResume {
+		return false
+	}
 	return !c.Options.Stdout && !c.Options.SendingText && !c.Options.Ask && !c.Options.ZipFolder && c.Options.HashAlgorithm == defaultHashAlgorithm
 }
 

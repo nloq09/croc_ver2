@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -78,6 +80,7 @@ func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInf
 // MultiConfig controls the lifecycle session. Zero CompletionTarget keeps the
 // sender available until cancellation or Duration; only verified successes count.
 type MultiConfig struct {
+	Resume                                          bool
 	MaxReceivers, CompletionTarget                  int
 	Duration, JoinTimeout, ChildTimeout, HistoryTTL time.Duration
 	OnEvent                                         func(MultiEvent)
@@ -118,14 +121,29 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		return errors.New("invalid multi lifecycle policy")
 	}
 	o.multiLifecycle = !config.legacy
-	if !config.legacy {
+	if !config.legacy && !config.Resume {
 		files, err = prepareMultiVerification(ctx, files)
+		if err != nil {
+			return err
+		}
+	}
+	var manifestID string
+	if config.Resume {
+		if config.legacy {
+			return errors.New("resume requires lifecycle mode")
+		}
+		files, manifestID, err = prepareResumeManifest(ctx, files, folders)
 		if err != nil {
 			return err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, config.Duration)
 	defer cancel()
+	var recovery *recoveryRegistry
+	if config.Resume {
+		deadline, _ := ctx.Deadline()
+		recovery = &recoveryRegistry{records: make(map[[32]byte]*recoveryRecord), manifest: manifestID, deadline: deadline, now: time.Now}
+	}
 	var parent *tcp.MultiControl
 	if config.legacy {
 		parent, err = tcp.CreateMulti(ctx, o.RelayAddress, o.RelayPassword, id, max)
@@ -182,6 +200,12 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		cancel  context.CancelFunc
 	}
 	active := make(map[string]childSession)
+	type recoveryBinding struct {
+		nonce, id string
+		attempt   int
+		done      chan error
+	}
+	bindings := make(chan recoveryBinding, max)
 	history := make(map[string]*receiverTracker)
 	last := make(map[string]ReceiverSnapshot)
 	lastSample := make(map[string]time.Time)
@@ -261,6 +285,25 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			child := o
 			child.SharedSecret = multiChildCode(o.SharedSecret, a.nonce)
 			child.multiProgress = t
+			var clientRecovery *multiRecoveryClient
+			if recovery != nil {
+				nonce := a.nonce
+				clientRecovery = &multiRecoveryClient{registry: recovery, sources: files, bind: func(bindCtx context.Context, id string, attempt int) error {
+					done := make(chan error, 1)
+					select {
+					case bindings <- recoveryBinding{nonce, id, attempt, done}:
+					case <-bindCtx.Done():
+						return bindCtx.Err()
+					}
+					select {
+					case err := <-done:
+						return err
+					case <-bindCtx.Done():
+						return bindCtx.Err()
+					}
+				}}
+				child.multiRecovery = clientRecovery
+			}
 			wg.Add(1)
 			go func(nonce string) {
 				defer wg.Done()
@@ -287,10 +330,41 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 				if e == nil {
 					e = client.Send(cloneMultiManifest(files), cloneMultiManifest(folders), total)
 				}
+				if clientRecovery != nil {
+					if clientRecovery.proofTimer != nil {
+						clientRecovery.proofTimer.Stop()
+					}
+					recovery.release(clientRecovery.lease, clientRecovery.leaseAttempt, t.recoveryCompleted())
+				}
 				stop()
 				<-watchDone
 				results <- childResult{nonce, e}
 			}(a.nonce)
+		case binding := <-bindings:
+			entry, ok := active[binding.nonce]
+			if !ok {
+				binding.done <- recoveryError{"receiver no longer active"}
+				continue
+			}
+			t := entry.tracker
+			oldID := t.snapshot().ReceiverID
+			emit("ReceiverExpired", t)
+			delete(history, oldID)
+			delete(last, oldID)
+			delete(lastSample, oldID)
+			if previous := history[binding.id]; previous != nil {
+				retiredUpload += previous.snapshot().UploadBytes
+				delete(last, binding.id)
+				delete(lastSample, binding.id)
+			}
+			t.bindRecovery(binding.id, binding.attempt)
+			history[binding.id] = t
+			kind := "ReceiverAuthenticated"
+			if binding.attempt > 1 {
+				kind = "ReceiverReconnected"
+			}
+			emit(kind, t)
+			binding.done <- nil
 		case result := <-results:
 			entry, ok := active[result.nonce]
 			if !ok {
@@ -307,6 +381,10 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			state, reason := ReceiverCompleted, "receiver verified transfer"
 			if result.err != nil {
 				state, reason = ReceiverFailed, "transfer failed"
+				var rejected recoveryError
+				if errors.As(result.err, &rejected) {
+					reason = rejected.Code
+				}
 				if ctx.Err() != nil {
 					state, reason = ReceiverCancelled, "sender stopped"
 				} else if isTransferDisconnectError(result.err) {
@@ -362,11 +440,76 @@ func cloneMultiManifest(files []FileInfo) []FileInfo {
 	for i := range copyFiles {
 		copyFiles[i].Hash = append([]byte(nil), copyFiles[i].Hash...)
 		copyFiles[i].MultiSHA256 = append([]byte(nil), copyFiles[i].MultiSHA256...)
+		copyFiles[i].ResumeChunks = append([]byte(nil), copyFiles[i].ResumeChunks...)
 	}
 	return copyFiles
 }
 
 func ReceiveMulti(ctx context.Context, o Options) error {
+	if _, err := multiOptions(o); err != nil {
+		return err
+	}
+	cp, err := openResumeCheckpoint(o.SharedSecret)
+	if err != nil {
+		return err
+	}
+	defer cp.close()
+	var retryDeadline time.Time
+	for attempt := 0; attempt < 5; attempt++ {
+		attemptCtx := ctx
+		cancel := func() {}
+		if !retryDeadline.IsZero() {
+			attemptCtx, cancel = context.WithDeadline(ctx, retryDeadline)
+		}
+		err = receiveMultiAttempt(attemptCtx, o, cp)
+		cancel()
+		if err == nil {
+			if cp.token() != "" {
+				if e := cp.complete(); e != nil && !os.IsNotExist(e) {
+					return e
+				}
+			}
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if e := cp.flush(true); e != nil {
+			return e
+		}
+		var protocolErr recoveryError
+		var netErr net.Error
+		if cp.token() == "" || errors.As(err, &protocolErr) || (!isTransferDisconnectError(err) && !errors.Is(err, io.EOF) && !errors.Is(err, ErrRelayConnection) && !errors.As(err, &netErr)) {
+			return err
+		}
+		if attempt == 4 {
+			return errors.New("multi recovery retry budget exhausted")
+		}
+		if retryDeadline.IsZero() {
+			retryDeadline = time.Now().Add(recoveryWindow)
+		}
+		if !time.Now().Before(retryDeadline) {
+			return errors.New("multi recovery window expired")
+		}
+		var jitter [1]byte
+		if _, e := rand.Read(jitter[:]); e != nil {
+			return e
+		}
+		delay := min(reconnectBackoff(attempt+1), 2*time.Second)
+		delay += time.Duration(jitter[0]) * delay / 1024
+		fmt.Fprintln(os.Stderr, "Transfer interrupted; retrying authenticated recovery...")
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		}
+	}
+	return err
+}
+
+func receiveMultiAttempt(ctx context.Context, o Options, cp *resumeCheckpoint) error {
 	o.IsSender = false
 	o, err := multiOptions(o)
 	if err != nil {
@@ -392,6 +535,7 @@ func ReceiveMulti(ctx context.Context, o Options) error {
 	tracker := newReceiverTracker("", "", 0, time.Now)
 	tracker.transition(ReceiverAuthenticating, "waiting for PAKE")
 	o.multiProgress = tracker
+	o.multiRecovery = &multiRecoveryClient{checkpoint: cp}
 	client, err := NewCtx(transferCtx, o)
 	if err != nil {
 		return err

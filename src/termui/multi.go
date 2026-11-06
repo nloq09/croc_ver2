@@ -9,7 +9,10 @@ import (
 // MultiRow is presentation data only; it contains no invitations or peer identities.
 type MultiRow struct {
 	ID, State             string
+	Reason                string
 	Sent, Verified, Total int64
+	Recovered             int64
+	Attempt               int
 	Speed                 float64
 }
 type MultiRenderer struct {
@@ -57,7 +60,7 @@ func (r *MultiRenderer) Update(row MultiRow, upload int64) {
 func multiRowText(v MultiRow) string {
 	percent := float64(0)
 	if v.Total > 0 {
-		percent = 100 * float64(v.Sent) / float64(v.Total)
+		percent = 100 * float64(v.Sent+v.Recovered) / float64(v.Total)
 	}
 	if v.State == "completed" {
 		percent = 100
@@ -67,7 +70,11 @@ func multiRowText(v MultiRow) string {
 	if len(id) > 8 {
 		id = id[:8]
 	}
-	return fmt.Sprintf("receiver=%s state=%s progress=%.1f%% sent=%d verified=%d total=%d speed=%.0fB/s", id, v.State, percent, v.Sent, v.Verified, v.Total, v.Speed)
+	text := fmt.Sprintf("receiver=%s state=%s progress=%.1f%% sent=%d recovered=%d verified=%d total=%d speed=%.0fB/s attempt=%d", id, v.State, percent, v.Sent, v.Recovered, v.Verified, v.Total, v.Speed, v.Attempt)
+	if v.State == "failed" && v.Reason != "" {
+		text += fmt.Sprintf(" reason=%q", v.Reason)
+	}
+	return text
 }
 
 // Remove forgets a terminal receiver when its manager history TTL expires.
@@ -97,7 +104,7 @@ func (r *MultiRenderer) redraw(upload int64) {
 	for _, v := range r.rows {
 		percent := float64(0)
 		if v.Total > 0 {
-			percent = min(100, 100*float64(v.Sent)/float64(v.Total))
+			percent = min(100, 100*float64(v.Sent+v.Recovered)/float64(v.Total))
 		}
 		if v.State == "completed" {
 			percent = 100
@@ -107,6 +114,9 @@ func (r *MultiRenderer) redraw(upload int64) {
 			id = id[:8]
 		}
 		row := fmt.Sprintf("%s %-14s %5.1f%% %s/%s verified=%s %s/s", id, v.State, percent, multiByteText(v.Sent), multiByteText(v.Total), multiByteText(v.Verified), multiByteText(int64(v.Speed)))
+		if v.State == "failed" && v.Reason != "" {
+			row = fmt.Sprintf("%s failed %.1f%% %s/%s: %s", id, percent, multiByteText(v.Sent), multiByteText(v.Total), v.Reason)
+		}
 		fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(row, max(1, width-1)))
 	}
 	fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(fmt.Sprintf("Total upload payload: %d bytes", upload), max(1, width-1)))

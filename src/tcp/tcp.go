@@ -459,6 +459,11 @@ func (s *server) clientHandshake(c *comm.Comm, deadline, firstMessageDeadline ti
 		err = send([]byte(multiLifecycleVersion))
 		return
 	}
+	if bytes.Equal(Abytes, []byte(multiScaledProbe)) {
+		result.room = pingRoom
+		err = send([]byte(multiScaledVersion))
+		return
+	}
 	if request, ok := decodeFastAdmissionRequest(Abytes); ok {
 		if s.fastAdmission == nil {
 			return handshakeResult{}, errors.New("fast admission is unsupported")

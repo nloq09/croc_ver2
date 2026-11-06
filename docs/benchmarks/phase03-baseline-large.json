@@ -1,0 +1,115 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.2",
+    "logical_cpus": 16,
+    "binary_sha256": "3a0df823eb6746214a42843c47f7769cb385c9ee8ad417a1cca6e4d855488c0e",
+    "sample_interval_seconds": 0.05,
+    "transport": "private loopback relay, one data port, compression disabled",
+    "cpu_note": "sampled live process CPU; last <50ms may be absent",
+    "memory_note": "RSS sampled each 50ms; sum of individual peaks is an upper envelope, not simultaneous RSS",
+    "wire_note": "data frames include application framing/encryption; TCP/IP and retransmissions N/A",
+    "baseline_goroutines_note": "N/A before phase04 instrumentation",
+    "args": {
+      "binary": "bin/croc-phase3-baseline.exe",
+      "counts": "1,2,5",
+      "sizes": "800",
+      "scheduled": false,
+      "resume": false,
+      "rate": "0",
+      "per_receiver_rate": "",
+      "inflight": 2,
+      "label": "phase03-baseline-large",
+      "timeout": 180,
+      "output": "docs/benchmarks/phase03-baseline-large.json"
+    }
+  },
+  "results": [
+    {
+      "label": "phase03-baseline-large",
+      "receivers": 1,
+      "fixture": "800",
+      "bytes_per_receiver": 838860800,
+      "elapsed_seconds": 2.9000916999648325,
+      "aggregate_payload_MiB_per_second": 275.8533462958089,
+      "receiver_completion_seconds": [
+        2.8368888000259176
+      ],
+      "sender_peak_rss_bytes": 26001408,
+      "sampled_peak_sum_rss_bytes": 75309056,
+      "sender_cpu_seconds": 1.765625,
+      "total_sampled_cpu_seconds": 4.78125,
+      "sender_peak_handles": 232,
+      "peak_sender_goroutines": null,
+      "peak_sender_heap_bytes": null,
+      "peak_queue_chunks": null,
+      "peak_inflight_chunks": null,
+      "upload_payload_bytes": null,
+      "data_frame_bytes": null,
+      "final_metrics": {},
+      "checksums": {
+        "payload.bin": "f90cc55d4b4056fcb19eeb33b4b4ce4f92d376389e11d54479d27e9cef572aed"
+      },
+      "sha256_verified": true
+    },
+    {
+      "label": "phase03-baseline-large",
+      "receivers": 2,
+      "fixture": "800",
+      "bytes_per_receiver": 838860800,
+      "elapsed_seconds": 5.643542499979958,
+      "aggregate_payload_MiB_per_second": 283.5098699098451,
+      "receiver_completion_seconds": [
+        4.492959299997892,
+        4.53327850002097
+      ],
+      "sender_peak_rss_bytes": 28213248,
+      "sampled_peak_sum_rss_bytes": 104685568,
+      "sender_cpu_seconds": 4.75,
+      "total_sampled_cpu_seconds": 12.703125,
+      "sender_peak_handles": 258,
+      "peak_sender_goroutines": null,
+      "peak_sender_heap_bytes": null,
+      "peak_queue_chunks": null,
+      "peak_inflight_chunks": null,
+      "upload_payload_bytes": null,
+      "data_frame_bytes": null,
+      "final_metrics": {},
+      "checksums": {
+        "payload.bin": "f90cc55d4b4056fcb19eeb33b4b4ce4f92d376389e11d54479d27e9cef572aed"
+      },
+      "sha256_verified": true
+    },
+    {
+      "label": "phase03-baseline-large",
+      "receivers": 5,
+      "fixture": "800",
+      "bytes_per_receiver": 838860800,
+      "elapsed_seconds": 8.920670499966945,
+      "aggregate_payload_MiB_per_second": 448.3967881130484,
+      "receiver_completion_seconds": [
+        7.822803699993528,
+        7.496593599964399,
+        7.590043000003789,
+        7.789761300024111,
+        7.7783013000153005
+      ],
+      "sender_peak_rss_bytes": 28778496,
+      "sampled_peak_sum_rss_bytes": 182632448,
+      "sender_cpu_seconds": 12.984375,
+      "total_sampled_cpu_seconds": 37.015625,
+      "sender_peak_handles": 305,
+      "peak_sender_goroutines": null,
+      "peak_sender_heap_bytes": null,
+      "peak_queue_chunks": null,
+      "peak_inflight_chunks": null,
+      "upload_payload_bytes": null,
+      "data_frame_bytes": null,
+      "final_metrics": {},
+      "checksums": {
+        "payload.bin": "f90cc55d4b4056fcb19eeb33b4b4ce4f92d376389e11d54479d27e9cef572aed"
+      },
+      "sha256_verified": true
+    }
+  ]
+}

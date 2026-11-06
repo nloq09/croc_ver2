@@ -80,6 +80,79 @@ func TestMultiAllocationsLimitIsolationAndCleanup(t *testing.T) {
 	}
 }
 
+func TestMultiScaledTwentyConcurrentAndSlotReuse(t *testing.T) {
+	ctx, addr := multiTestRelay(t)
+	id := strings.Repeat("d", 64)
+	parent, err := CreateMultiScaled(ctx, addr, "pass", id, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	var first string
+	for i := range 20 {
+		nonce, err := JoinMulti(ctx, addr, "pass", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = nonce
+		}
+		if got, err := parent.Next(); err != nil || got != nonce {
+			t.Fatalf("scaled allocation: %v", err)
+		}
+	}
+	if _, err := JoinMulti(ctx, addr, "pass", id); err == nil {
+		t.Fatal("twenty-first concurrent receiver accepted")
+	}
+	if err := parent.Release(first); err != nil {
+		t.Fatal(err)
+	}
+	// Release commands and fresh joins are independently scheduled by the relay.
+	deadline := time.Now().Add(time.Second)
+	for {
+		nonce, err := JoinMulti(ctx, addr, "pass", id)
+		if err == nil {
+			if nonce == first {
+				t.Fatal("child nonce replayed")
+			}
+			if _, err := parent.Next(); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestMultiScaledRequiresNewRelayCapability(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		c := comm.New(conn)
+		defer c.Close()
+		_, _ = c.ReceiveWithDeadlineLimit(time.Now().Add(time.Second), 128)
+		_ = c.Send([]byte(multiLifecycleVersion)) // phase02 relay cannot claim scaled support
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if _, err := CreateMultiScaled(ctx, l.Addr().String(), "pass", strings.Repeat("e", 64), 20); err == nil || !strings.Contains(err.Error(), "upgrade") {
+		t.Fatalf("old relay did not fail clearly: %v", err)
+	}
+	<-done
+}
+
 func TestMultiLegacyRelayAndCancellation(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

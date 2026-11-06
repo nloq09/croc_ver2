@@ -13,7 +13,12 @@ func TestMultiFlagValidation(t *testing.T) {
 	}{
 		{[]string{"send", "--multi", "file"}, "requires explicit --relay"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--store", "file"}, "cannot be combined"},
-		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-receivers", "6", "file"}, "between 2 and 5"},
+		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-receivers", "21", "file"}, "between 1 and 20"},
+		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-concurrent-receivers", "0", "file"}, "between 1 and 20"},
+		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-upload-rate", "-1", "file"}, "upload rate must"},
+		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--receiver-inflight", "9", "file"}, "must be 1..8"},
+		{[]string{"send", "--max-upload-rate", "2MiB/s", "file"}, "require --multi"},
+		{[]string{"send", "--receiver-inflight", "1", "file"}, "require --multi"},
 		{[]string{"send", "--max-receivers", "2", "file"}, "requires --multi"},
 		{[]string{"send", "--multi-resume", "file"}, "--multi-resume requires --multi"},
 		{[]string{"send", "--multi-until", "2", "file"}, "require --multi"},

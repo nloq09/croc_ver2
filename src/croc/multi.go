@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,10 @@ type MultiConfig struct {
 	MaxReceivers, CompletionTarget                  int
 	Duration, JoinTimeout, ChildTimeout, HistoryTTL time.Duration
 	OnEvent                                         func(MultiEvent)
+	OnMetrics                                       func(MultiMetrics)
+	MaxUploadRate                                   int64 // payload B/s; zero means unlimited
+	ReceiverInflight                                int   // chunks per receiver, 1..8; default 2
+	WriteTimeout                                    time.Duration
 	legacy                                          bool
 }
 
@@ -93,11 +98,24 @@ func SendMultiSession(ctx context.Context, o Options, config MultiConfig, files,
 
 func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files, folders []FileInfo, total int, ready func(string)) error {
 	max := config.MaxReceivers
-	if max < 2 || max > 5 {
-		return errors.New("--max-receivers must be between 2 and 5")
+	if max < 1 || max > 20 || (config.legacy && (max < 2 || max > 5)) {
+		return errors.New("--max-receivers must be between 1 and 20 (legacy API: 2..5)")
+	}
+	if config.ReceiverInflight == 0 {
+		config.ReceiverInflight = 2
+	}
+	if config.WriteTimeout == 0 {
+		config.WriteTimeout = 15 * time.Second
+	}
+	if config.MaxUploadRate < 0 || config.MaxUploadRate > 1<<40 || config.ReceiverInflight < 1 || config.ReceiverInflight > 8 || config.WriteTimeout < 100*time.Millisecond || config.WriteTimeout > time.Minute {
+		return errors.New("invalid multi upload limits: rate 0..1TiB/s, receiver-inflight 1..8, write timeout 100ms..1m")
+	}
+	perReceiverRate, err := ParseMultiUploadRate(o.ThrottleUpload)
+	if err != nil {
+		return err
 	}
 	o.IsSender = true
-	o, err := multiOptions(o)
+	o, err = multiOptions(o)
 	if err != nil {
 		return err
 	}
@@ -139,6 +157,11 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 	}
 	ctx, cancel := context.WithTimeout(ctx, config.Duration)
 	defer cancel()
+	var scheduler *uploadScheduler
+	if !config.legacy {
+		scheduler = newUploadScheduler(ctx, max, config.ReceiverInflight, config.MaxUploadRate, perReceiverRate)
+		defer func() { cancel(); <-scheduler.done }()
+	}
 	var recovery *recoveryRegistry
 	if config.Resume {
 		deadline, _ := ctx.Deadline()
@@ -147,6 +170,8 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 	var parent *tcp.MultiControl
 	if config.legacy {
 		parent, err = tcp.CreateMulti(ctx, o.RelayAddress, o.RelayPassword, id, max)
+	} else if max == 1 || max > 5 {
+		parent, err = tcp.CreateMultiScaled(ctx, o.RelayAddress, o.RelayPassword, id, max)
 	} else {
 		parent, err = tcp.CreateMultiLifecycle(ctx, o.RelayAddress, o.RelayPassword, id, max)
 	}
@@ -232,6 +257,34 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		}
 	}
 	var wg sync.WaitGroup
+	var reconnects, failures int
+	lastMetricsAt := time.Now()
+	var lastMetricsBytes int64
+	publishMetrics := func(final bool) {
+		if scheduler == nil || config.OnMetrics == nil {
+			return
+		}
+		m := scheduler.snapshot()
+		m.ActiveReceivers = len(active)
+		for _, entry := range active {
+			if entry.tracker.snapshot().State == ReceiverAuthenticating {
+				m.AuthenticatingReceivers++
+			}
+		}
+		if final {
+			m.ActiveReceivers, m.AuthenticatingReceivers = 0, 0
+		}
+		m.Reconnects, m.FailedAttempts = reconnects, failures
+		now := time.Now()
+		if seconds := now.Sub(lastMetricsAt).Seconds(); seconds > 0 {
+			m.PayloadBytesPerSecond = float64(m.PayloadBytes-lastMetricsBytes) / seconds
+		}
+		lastMetricsAt, lastMetricsBytes = now, m.PayloadBytes
+		var mem runtime.MemStats
+		runtime.ReadMemStats(&mem)
+		m.HeapBytes, m.RuntimeBytes, m.Goroutines = mem.HeapAlloc, mem.Sys, runtime.NumGoroutine()
+		config.OnMetrics(m)
+	}
 	stopReason := "sender stopped"
 	defer func() {
 		cancel()
@@ -248,6 +301,7 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			}
 			emit(kind, entry.tracker)
 		}
+		publishMetrics(true)
 	}()
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -286,6 +340,15 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			child.SharedSecret = multiChildCode(o.SharedSecret, a.nonce)
 			child.multiProgress = t
 			var clientRecovery *multiRecoveryClient
+			var upload *uploadLane
+			if scheduler != nil {
+				upload, err = scheduler.add(config.WriteTimeout)
+				if err != nil {
+					stop()
+					return err
+				}
+				child.multiUpload = upload
+			}
 			if recovery != nil {
 				nonce := a.nonce
 				clientRecovery = &multiRecoveryClient{registry: recovery, sources: files, bind: func(bindCtx context.Context, id string, attempt int) error {
@@ -336,10 +399,14 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 					}
 					recovery.release(clientRecovery.lease, clientRecovery.leaseAttempt, t.recoveryCompleted())
 				}
+				if upload != nil {
+					upload.close()
+				}
 				stop()
 				<-watchDone
 				results <- childResult{nonce, e}
 			}(a.nonce)
+			publishMetrics(false)
 		case binding := <-bindings:
 			entry, ok := active[binding.nonce]
 			if !ok {
@@ -362,6 +429,7 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			kind := "ReceiverAuthenticated"
 			if binding.attempt > 1 {
 				kind = "ReceiverReconnected"
+				reconnects++
 			}
 			emit(kind, t)
 			binding.done <- nil
@@ -399,12 +467,14 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 				completed++
 			} else {
 				failed++
+				failures++
 				kind = "ReceiverDisconnected"
 				if t.snapshot().State == ReceiverFailed {
 					kind = "ReceiverFailed"
 				}
 			}
 			emit(kind, t)
+			publishMetrics(false)
 			settled++
 			if config.legacy && settled == max {
 				if failed > 0 {
@@ -417,6 +487,7 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 				return nil
 			}
 		case now := <-ticker.C:
+			publishMetrics(false)
 			for key, t := range history {
 				v := t.snapshot()
 				if v.State.Terminal() && now.Sub(v.FinishedAt) > config.HistoryTTL {

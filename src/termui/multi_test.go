@@ -32,6 +32,24 @@ func TestMultiRendererTTYAndPlain(t *testing.T) {
 	}
 }
 
+func TestMultiRendererPreservesTwentyActiveRows(t *testing.T) {
+	r := MultiRenderer{Writer: io.Discard}
+	for i := range 20 {
+		r.Update(MultiRow{ID: fmt.Sprint(i), State: "transferring"}, 0)
+	}
+	for i := range 30 {
+		r.Update(MultiRow{ID: fmt.Sprint("old-", i), State: "failed"}, 0)
+	}
+	if len(r.rows) != 20 {
+		t.Fatal("active rows lost or history unbounded")
+	}
+	for _, row := range r.rows {
+		if row.State != "transferring" {
+			t.Fatal("terminal history displaced an active receiver")
+		}
+	}
+}
+
 func TestMultiRendererBoundsHistoryAndTerminalWidth(t *testing.T) {
 	r := MultiRenderer{Writer: io.Discard}
 	r.Update(MultiRow{ID: "active", State: "transferring"}, 0)

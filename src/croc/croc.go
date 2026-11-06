@@ -137,6 +137,7 @@ type Options struct {
 	multiLifecycle bool
 	multiProgress  *receiverTracker
 	multiRecovery  *multiRecoveryClient
+	multiUpload    *uploadLane
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -466,7 +467,7 @@ func newClient(ops Options, transport tailcatDataTransport) (c *Client, err erro
 	c.filesReady = make(chan struct{})
 
 	// initialize throttler
-	if len(c.Options.ThrottleUpload) > 1 && c.Options.IsSender {
+	if len(c.Options.ThrottleUpload) > 1 && c.Options.IsSender && c.Options.multiUpload == nil {
 		upload := c.Options.ThrottleUpload[:len(c.Options.ThrottleUpload)-1]
 		var uploadLimit int64
 		uploadLimit, err = strconv.ParseInt(upload, 10, 64)
@@ -3993,7 +3994,9 @@ func chunkFits(size int64, position uint64, payloadLength int) error {
 }
 
 func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *requestedChunkQueue, attempt *transferAttemptState) {
+	var permit *uploadPermit
 	defer func() {
+		permit.finish(0, 0)
 		if r := recover(); r != nil {
 			attempt.report(fmt.Errorf("send data panic: %v", r))
 		}
@@ -4028,6 +4031,17 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			attempt.report(errRead)
 			return
 		}
+		permit = nil
+		if c.Options.multiUpload != nil {
+			var err error
+			permit, err = c.Options.multiUpload.acquire(attempt.ctx, n)
+			if err != nil {
+				if attempt.ctx.Err() == nil {
+					attempt.report(err)
+				}
+				return
+			}
+		}
 		if c.limiter != nil {
 			r := c.limiter.ReserveN(time.Now(), n)
 			log.Debugf("Limiting Upload for %d", r.Delay())
@@ -4056,11 +4070,26 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, plain, c.dataAEAD)
 			}
 			if err != nil {
+				permit.finish(0, 0)
 				attempt.report(err)
 				return
 			}
 			encryptedBuffer = dataToSend
-			if err = dataConn.Send(dataToSend); err != nil {
+			if c.Options.multiUpload != nil {
+				err = dataConn.Connection().SetWriteDeadline(time.Now().Add(c.Options.multiUpload.writeTimeout))
+				if err != nil {
+					permit.finish(0, 0)
+					attempt.report(err)
+					return
+				}
+			}
+			written, err := dataConn.Write(dataToSend)
+			payloadWritten := int64(n)
+			if err != nil {
+				payloadWritten = 0
+			}
+			permit.finish(payloadWritten, int64(written))
+			if err != nil {
 				if c.ctxErr() == nil {
 					attempt.report(transferDisconnectError{err: err})
 				}

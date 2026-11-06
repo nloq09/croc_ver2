@@ -16,11 +16,21 @@ type MultiRow struct {
 	Speed                 float64
 }
 type MultiRenderer struct {
-	Writer io.Writer
-	TTY    bool
-	Width  int
-	lines  int
-	rows   []MultiRow
+	Writer  io.Writer
+	TTY     bool
+	Width   int
+	lines   int
+	rows    []MultiRow
+	summary string
+}
+
+func (r *MultiRenderer) Summary(text string, upload int64) {
+	r.summary = text
+	if !r.TTY {
+		fmt.Fprintln(r.Writer, text)
+		return
+	}
+	r.redraw(upload)
 }
 
 // Update is called by one manager event loop, outside all networking/state locks.
@@ -37,14 +47,24 @@ func (r *MultiRenderer) Update(row MultiRow, upload int64) {
 	} else {
 		r.rows[index] = row
 	}
-	// The visible history is bounded independently of the session attempt budget.
-	if len(r.rows) > 10 {
-		oldest := 0
+	// Preserve up to twenty active receivers; keep at most ten rows when fewer
+	// are active. Evict terminal history before any live row.
+	active := 0
+	for _, v := range r.rows {
+		if v.State != "completed" && v.State != "failed" && v.State != "disconnected" && v.State != "cancelled" {
+			active++
+		}
+	}
+	for len(r.rows) > max(10, active) {
+		oldest := -1
 		for i, v := range r.rows {
 			if v.State == "completed" || v.State == "failed" || v.State == "disconnected" || v.State == "cancelled" {
 				oldest = i
 				break
 			}
+		}
+		if oldest < 0 {
+			break
 		}
 		copy(r.rows[oldest:], r.rows[oldest+1:])
 		r.rows[len(r.rows)-1] = MultiRow{}
@@ -119,8 +139,13 @@ func (r *MultiRenderer) redraw(upload int64) {
 		}
 		fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(row, max(1, width-1)))
 	}
-	fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(fmt.Sprintf("Total upload payload: %d bytes", upload), max(1, width-1)))
+	footer := fmt.Sprintf("Total upload payload: %d bytes", upload)
+	fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(footer, max(1, width-1)))
 	newLines := len(r.rows) + 1
+	if r.summary != "" {
+		fmt.Fprintf(&out, "\r\x1b[2K%s\n", truncateDisplayWidth(r.summary, max(1, width-1)))
+		newLines++
+	}
 	if extra := r.lines - newLines; extra > 0 {
 		for range extra {
 			out.WriteString("\r\x1b[2K\n")

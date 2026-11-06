@@ -27,7 +27,7 @@ For more information about `croc`, see [my blog post](https://schollz.com/tinker
 
 ## Multi-receiver sessions (self-hosted relay)
 
-Share the same files with 2–5 receivers using this fork on the sender, receivers,
+Share the same files with 1–20 receivers using this fork on the sender, receivers,
 and relay. Each receiver has an independent one-to-one transfer and PAKE key.
 The default `send` and receive commands retain their existing behavior.
 
@@ -46,15 +46,17 @@ croc --relay YOUR_RELAY:9009
 ```
 
 Use the same `--pass` on relay, sender, and receivers if changing the default
-relay password. `--max-receivers` defaults to 5 and accepts 2–5 **concurrent**
+relay password. `--max-receivers` (alias `--max-concurrent-receivers`) defaults to
+5 and accepts 1–20 **concurrent**
 receivers. Failed, cancelled and completed transfers return their slots, so new
 receivers can join while others are transferring. The sender stays available
 until Ctrl+C or `--multi-duration` (default/max 30m), even after a receiver
 finishes. `--multi-until N` stops after N verified completions (1–20). A duration
 timeout exits with an error; Ctrl+C shuts down cleanly. Pending authentication
 times out after 20s and each child transfer after 10m. Per-parent admission is
-bounded to 100 allocations, with 20 per source address; use a new invitation
-when that budget is exhausted.
+bounded to 100 allocations. Counts 1 and 6–20 require a phase 04 relay and allow
+up to 100 allocations per source address; counts 2–5 keep the older 20-per-source
+policy. Independent relay admission limits still apply; see phase 04 below.
 
 Sender progress shows a short random receiver ID, state, percentage, logical
 payload bytes sent, SHA-256 verified bytes, recent payload upload speed and
@@ -101,13 +103,34 @@ treated as proof. The final whole-file SHA-256 check remains mandatory.
 
 The recovery window is two minutes after disconnect, bounded by the parent TTL,
 with five leases per receiver identity including its first transfer. Existing
-100-per-session / 20-per-source admission limits also count reconnects. Corrupt
+parent admission limits also count reconnects. Corrupt
 or missing checkpoints safely start a new identity and revalidate disk bytes;
 valid but wrong, expired or completed tokens are rejected. Sender restart recovery
 is not supported. `.croc-resume` and short-name aliases are reserved in multi mode.
 
 Progress adds `attempt` and `recovered` bytes; total upload still includes all
 attempts. See [the resume report and runnable E2E](docs/multi-receiver-resume.md).
+
+### Shared bandwidth and 20-receiver benchmarks (phase 04)
+
+```sh
+croc --relay YOUR_RELAY:9009 send --multi --max-concurrent-receivers 20 --max-upload-rate 8MiB/s --receiver-inflight 2 --multi-until 20 file.zip
+```
+
+`--max-upload-rate` is a single native payload budget shared by the parent:
+`8MiB/s` means 8 × 1024² bytes/s total; `8MB/s` means 8,000,000 bytes/s; `0`
+means unlimited. Round-robin grants and bounded in-flight chunks keep a stalled
+peer from blocking the others. `--throttleUpload 2m` remains an optional 2 MiB/s
+per-receiver cap in multi mode. Rates apply before compression/encryption, and
+the common burst is 64 KiB. Ordinary transfers retain their existing behavior.
+
+The new sender prints aggregate queue/in-flight, throughput, recovery, failure,
+heap and goroutine metrics alongside receiver progress. A controlled loopback/NAT
+20-client setup needs relay admission limits sized for all endpoints; its default
+30 joins/source/minute may be exhausted. The benchmark harness configures its
+private relay explicitly and verifies SHA-256 on every destination. See the
+[phase 04 report, results and runnable commands](docs/multi-receiver-benchmark.md)
+and [raw benchmark CSV/JSON](docs/benchmarks/).
 
 ![Example](src/install/customization.gif)
 

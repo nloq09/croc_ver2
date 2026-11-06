@@ -1,0 +1,7 @@
+label,receivers,fixture,bytes_per_receiver,elapsed_seconds,aggregate_payload_MiB_per_second,sender_peak_rss_bytes,sender_cpu_seconds,total_sampled_cpu_seconds,sender_peak_handles,peak_sender_goroutines,peak_sender_heap_bytes,peak_queue_chunks,peak_inflight_chunks,upload_payload_bytes,data_frame_bytes,sha256_verified
+phase03-baseline,1,8,8388608,0.26723220001440495,29.936512140261414,24666112,0.0625,0.265625,212,,,,,,,True
+phase03-baseline,2,8,8388608,0.27728690003277734,57.70196860402955,27226112,0.125,0.375,234,,,,,,,True
+phase03-baseline,5,8,8388608,0.3647006999817677,109.67897786321689,27648000,0.265625,0.984375,272,,,,,,,True
+phase03-baseline,1,small,2097152,0.5229205000214279,3.824673157617736,25907200,0.15625,0.78125,224,,,,,,,True
+phase03-baseline,2,small,2097152,0.6932140999706462,5.770223081396322,27893760,0.234375,1.25,269,,,,,,,True
+phase03-baseline,5,small,2097152,0.9420298999757506,10.615374310579119,29319168,0.609375,3.671875,302,,,,,,,True

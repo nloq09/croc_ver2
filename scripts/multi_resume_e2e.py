@@ -185,7 +185,7 @@ class ControlProxy:
             assert not worker.is_alive(), 'proxy connection/thread leaked'
 
 
-def run(binary, root):
+def run(binary, root, rate=None, inflight=2):
     processes, handles, proxies = [], [], []
     code = 'm1-' + secrets.token_hex(32)
     sender = None
@@ -283,6 +283,7 @@ def run(binary, root):
         empty.mkdir()
         sender = start('sender', ['--relay', relay_address, '--yes', '--ignore-stdin', '--disable-clipboard',
                                   '--no-compress', '--throttleUpload', '2m', 'send', '--multi', '--multi-resume',
+                                  *(['--max-upload-rate', rate, '--receiver-inflight', str(inflight)] if rate is not None else []),
                                   '--max-receivers', '4', '--multi-until', '4', '--multi-duration', '2m',
                                   *map(str, files), str(empty)], code)
         until(lambda: 'Multi session ready' in (root / 'sender.log').read_text(errors='replace'), 'sender ready')
@@ -369,9 +370,11 @@ def run(binary, root):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', required=True)
+    parser.add_argument('--rate', help='optional phase04 global payload budget, e.g. 4MiB/s')
+    parser.add_argument('--inflight', type=int, default=2)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='croc-resume-') as tmp:
-        run(str(Path(args.binary).resolve()), Path(tmp))
+        run(str(Path(args.binary).resolve()), Path(tmp), args.rate, args.inflight)
 
 
 if __name__ == '__main__':

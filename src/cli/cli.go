@@ -93,9 +93,11 @@ func newApp() *cli.App {
 			Description: "send file(s), or folder",
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
-				&cli.BoolFlag{Name: "multi", Usage: "share files with 2..5 receivers using an upgraded self-hosted relay"},
+				&cli.BoolFlag{Name: "multi", Usage: "share files with 1..20 receivers using an upgraded self-hosted relay"},
 				&cli.BoolFlag{Name: "multi-resume", Usage: "enable authenticated per-receiver recovery and encrypted checkpoints (requires --multi)"},
-				&cli.IntFlag{Name: "max-receivers", Value: 5, Usage: "maximum concurrent multi receivers (2..5)"},
+				&cli.IntFlag{Name: "max-receivers", Aliases: []string{"max-concurrent-receivers"}, Value: 5, Usage: "maximum concurrent multi receivers (1..20; 1 or >5 needs phase04 relay)"},
+				&cli.StringFlag{Name: "max-upload-rate", Value: "0", Usage: "global multi payload budget: integer B/s, MB/s (decimal), MiB/s (binary); 0 unlimited"},
+				&cli.IntFlag{Name: "receiver-inflight", Value: 2, Usage: "maximum granted multi chunks per receiver (1..8, 32 KiB each)"},
 				&cli.IntFlag{Name: "multi-until", Usage: "stop after this many verified multi completions (1..20); zero waits for Ctrl+C or duration"},
 				&cli.DurationFlag{Name: "multi-duration", Value: tcp.MultiTTL, Usage: "maximum multi session duration (up to 30m)"},
 				&cli.BoolFlag{Name: "zip", Usage: "zip folder before sending"},
@@ -628,14 +630,24 @@ func send(c *cli.Context) (err error) {
 	if c.IsSet("max-receivers") && !c.Bool("multi") {
 		return errors.New("--max-receivers requires --multi")
 	}
+	if (c.IsSet("max-upload-rate") || c.IsSet("receiver-inflight")) && !c.Bool("multi") {
+		return errors.New("--max-upload-rate and --receiver-inflight require --multi")
+	}
+	maxUploadRate, err := croc.ParseMultiUploadRate(c.String("max-upload-rate"))
+	if err != nil {
+		return err
+	}
+	if c.Bool("multi") && (c.Int("receiver-inflight") < 1 || c.Int("receiver-inflight") > 8) {
+		return errors.New("--receiver-inflight must be 1..8")
+	}
 	if (c.IsSet("multi-until") || c.IsSet("multi-duration")) && !c.Bool("multi") {
 		return errors.New("--multi-until and --multi-duration require --multi")
 	}
 	if c.Bool("multi") && (c.Int("multi-until") < 0 || c.Int("multi-until") > 20 || c.Duration("multi-duration") <= 0 || c.Duration("multi-duration") > tcp.MultiTTL) {
 		return errors.New("multi-until must be 0..20 and multi-duration must be positive and at most 30m")
 	}
-	if c.Bool("multi") && (c.Int("max-receivers") < 2 || c.Int("max-receivers") > 5) {
-		return errors.New("--max-receivers must be between 2 and 5")
+	if c.Bool("multi") && (c.Int("max-receivers") < 1 || c.Int("max-receivers") > 20) {
+		return errors.New("--max-receivers must be between 1 and 20")
 	}
 	if stored && transport != croc.TransportAuto {
 		return errors.New("--transport must be auto for stored transfers")
@@ -875,7 +887,14 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 	if c.Bool("multi") {
 		progressOutput, _ := termui.Output(os.Stderr)
 		renderer := &termui.MultiRenderer{Writer: progressOutput, TTY: term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"}
-		config := croc.MultiConfig{Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnEvent: func(event croc.MultiEvent) {
+		config := croc.MultiConfig{MaxUploadRate: maxUploadRate, ReceiverInflight: c.Int("receiver-inflight"), Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnMetrics: func(m croc.MultiMetrics) {
+			if renderer.TTY {
+				renderer.Summary(fmt.Sprintf("active=%d q=%d flight=%d %.1fMiB/s heap=%.0fMiB go=%d retry=%d fail=%d", m.ActiveReceivers, m.QueueChunks, m.InflightChunks, m.PayloadBytesPerSecond/(1<<20), float64(m.HeapBytes)/(1<<20), m.Goroutines, m.Reconnects, m.FailedAttempts), m.PayloadBytes)
+				return
+			}
+			renderer.Summary(fmt.Sprintf("multi_metrics active=%d authenticating=%d payload_bytes=%d data_frame_bytes=%d payload_Bps=%.0f reconnects=%d failed=%d queue_chunks=%d queued_bytes=%d inflight_chunks=%d inflight_bytes=%d heap_bytes=%d runtime_bytes=%d goroutines=%d",
+				m.ActiveReceivers, m.AuthenticatingReceivers, m.PayloadBytes, m.DataFrameBytes, m.PayloadBytesPerSecond, m.Reconnects, m.FailedAttempts, m.QueueChunks, m.QueuedBytes, m.InflightChunks, m.InflightBytes, m.HeapBytes, m.RuntimeBytes, m.Goroutines), m.PayloadBytes)
+		}, OnEvent: func(event croc.MultiEvent) {
 			v := event.Receiver
 			if renderer.TTY {
 				if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {

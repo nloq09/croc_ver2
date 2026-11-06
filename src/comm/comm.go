@@ -212,11 +212,11 @@ func (c *Comm) writeWithLimit(b []byte, maxMessageSize int) (n int, err error) {
 	binary.LittleEndian.PutUint32(header[4:], uint32(len(b)))
 	buffers := net.Buffers{header[:], b}
 	written, err := buffers.WriteTo(c.connection)
+	n = int(written)
 	if err != nil {
 		err = fmt.Errorf("connection write failed: %w", err)
 		return
 	}
-	n = int(written)
 	if written != int64(len(header)+len(b)) {
 		err = fmt.Errorf("wanted to write %d but wrote %d", len(header)+len(b), written)
 		return

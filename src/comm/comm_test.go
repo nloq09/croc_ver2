@@ -82,6 +82,25 @@ func TestComm(t *testing.T) {
 	assert.NotNil(t, err)
 }
 
+func TestWriteReportsPartialFrameBytesOnDisconnect(t *testing.T) {
+	left, right := net.Pipe()
+	defer left.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer right.Close()
+		var header [8]byte
+		_, _ = io.ReadFull(right, header[:])
+	}()
+	c := New(left)
+	_ = left.SetWriteDeadline(time.Now().Add(time.Second))
+	n, err := c.Write(bytes.Repeat([]byte{1}, 100))
+	<-done
+	if err == nil || n != 8 {
+		t.Fatalf("partial frame: got %d bytes, %v; want 8 and disconnect", n, err)
+	}
+}
+
 func TestReceiveRejectsOversizedMessage(t *testing.T) {
 	clientConn, serverConn := net.Pipe()
 	defer clientConn.Close()

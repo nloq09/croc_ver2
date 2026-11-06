@@ -20,6 +20,8 @@ const (
 	multiPrefix           = "@multi-v1/"
 	multiLifecycleProbe   = "croc-multi-lifecycle-v1?"
 	multiLifecycleVersion = "croc-multi-lifecycle-v1"
+	multiScaledProbe      = "croc-multi-scaled-v1?"
+	multiScaledVersion    = "croc-multi-scaled-v1"
 	MultiTTL              = 30 * time.Minute
 	MultiPendingTTL       = 45 * time.Second
 	MultiMaxAttempts      = 100
@@ -30,6 +32,7 @@ type multiParent struct {
 	used, limit int
 	expires     time.Time
 	lifecycle   bool
+	scaled      bool
 	active      map[string]time.Time
 	sources     map[string]int
 	events      chan string
@@ -59,17 +62,18 @@ func (s *server) serveMulti(c *comm.Comm, room string, admit func(string) error)
 	if r.parents == nil {
 		r.parents = make(map[string]*multiParent)
 	}
-	if parts[0] == "create" || parts[0] == "create2" {
+	if parts[0] == "create" || parts[0] == "create2" || parts[0] == "create4" {
 		limit, err := strconv.Atoi(parts[2])
-		if err != nil || limit < 2 || limit > 5 {
+		scaled := parts[0] == "create4"
+		if err != nil || (!scaled && (limit < 2 || limit > 5)) || (scaled && (limit < 1 || limit > 20)) {
 			r.Unlock()
-			return admit("max-receivers must be 2..5")
+			return admit("invalid max-receivers for multi capability")
 		}
 		if len(r.parents) >= 128 || r.parents[id] != nil {
 			r.Unlock()
 			return admit("multi session unavailable")
 		}
-		p := &multiParent{owner: c, limit: limit, expires: time.Now().Add(MultiTTL), lifecycle: parts[0] == "create2", active: make(map[string]time.Time), sources: make(map[string]int), events: make(chan string, limit)}
+		p := &multiParent{owner: c, limit: limit, expires: time.Now().Add(MultiTTL), lifecycle: parts[0] != "create", scaled: scaled, active: make(map[string]time.Time), sources: make(map[string]int), events: make(chan string, limit)}
 		r.parents[id] = p
 		r.Unlock()
 		defer func() {
@@ -85,6 +89,9 @@ func (s *server) serveMulti(c *comm.Comm, room string, admit func(string) error)
 		version := multiVersion
 		if p.lifecycle {
 			version = multiLifecycleVersion
+		}
+		if p.scaled {
+			version = multiScaledVersion
 		}
 		if err := c.Send([]byte(version)); err != nil {
 			return err
@@ -102,7 +109,11 @@ func (s *server) serveMulti(c *comm.Comm, room string, admit func(string) error)
 	}
 	pruneMultiActive(p, time.Now())
 	source := canonicalSource(c.Connection().RemoteAddr())
-	if p.lifecycle && (p.used >= MultiMaxAttempts || p.sources[source] >= 20) {
+	sourceBudget := 20
+	if p.scaled {
+		sourceBudget = MultiMaxAttempts
+	}
+	if p.lifecycle && (p.used >= MultiMaxAttempts || p.sources[source] >= sourceBudget) {
 		r.Unlock()
 		return admit("multi session attempt budget exhausted")
 	}
@@ -240,6 +251,10 @@ func openMulti(ctx context.Context, address, password, room string, lifecycle ..
 	if len(lifecycle) > 0 && lifecycle[0] {
 		probeText, version = multiLifecycleProbe, multiLifecycleVersion
 	}
+	return openMultiCapability(ctx, address, password, room, probeText, version)
+}
+
+func openMultiCapability(ctx context.Context, address, password, room, probeText, version string) (*MultiControl, error) {
 	probe, err := comm.NewConnectionContext(ctx, address, 5*time.Second)
 	if err != nil {
 		return nil, err
@@ -266,6 +281,27 @@ func openMulti(ctx context.Context, address, password, room string, lifecycle ..
 	}
 	m := &MultiControl{c: c}
 	m.stop = context.AfterFunc(ctx, func() { c.Close() })
+	return m, nil
+}
+
+// CreateMultiScaled explicitly negotiates 1..20 concurrent lifecycle children.
+// Receiver joins remain compatible with the existing opaque child allocation.
+func CreateMultiScaled(ctx context.Context, address, password, id string, limit int) (*MultiControl, error) {
+	if !validMultiID(id) || limit < 1 || limit > 20 {
+		return nil, errors.New("invalid multi parent or max-receivers (1..20)")
+	}
+	m, err := openMultiCapability(ctx, address, password, fmt.Sprintf("%screate4/%s/%d", multiPrefix, id, limit), multiScaledProbe, multiScaledVersion)
+	if err != nil {
+		return nil, err
+	}
+	b, err := m.c.ReceiveWithDeadlineLimit(time.Now().Add(5*time.Second), 128)
+	if err != nil || string(b) != multiScaledVersion {
+		m.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("scaled multi negotiation failed; upgrade relay")
+	}
 	return m, nil
 }
 

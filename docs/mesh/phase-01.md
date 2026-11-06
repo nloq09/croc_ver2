@@ -163,6 +163,10 @@ race runner had legitimately emitted a third standby message, leaving the old
 fixture with no reader for the selection message. Production transport timing
 is unchanged. Independent native/Python commands run as separate CI steps so
 Windows exit-code handling cannot hide an earlier command failure.
+Required macOS jobs use the standard `macos-15-intel` image after GitHub reported
+ARM64 capacity shortages and cancelled an unallocated `macos-15` job. The test
+matrix retains macOS coverage and all assertions; it does not claim final-commit
+ARM64 CI coverage. The label is listed in [GitHub's hosted runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
 ## Files, migration and remaining scope
 

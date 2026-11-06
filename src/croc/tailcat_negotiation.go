@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -214,6 +215,9 @@ func (c *Client) pakeFeatures() []string {
 	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiRecovery != nil) {
 		features = append(features, multiResumeFeature)
 	}
+	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiHybrid) {
+		features = append(features, multiHybridFeature)
+	}
 	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiLifecycle) {
 		features = append(features, multiVerificationFeature)
 	}
@@ -246,7 +250,7 @@ func (c *Client) tailcatFallbackAllowed() bool {
 
 func (c *Client) autoTailcatEligible() bool {
 	transferBytes := c.tailcat.transferBytes.Load()
-	eligible := transferBytes >= autoTailcatThresholdBytes
+	eligible := c.Options.multiHybrid || transferBytes >= autoTailcatThresholdBytes
 	c.tailcat.autoDecisionOnce.Do(func() {
 		selected := TransportRelay
 		if eligible {
@@ -299,7 +303,7 @@ func (c *Client) startTailcatPreparation() {
 	if !ok || !dataTransport.Available() || c.Options.Transport == TransportRelay || c.Options.OnlyLocal {
 		return
 	}
-	if c.Options.Transport == TransportAuto && c.tailcat.transferBytes.Load() < autoTailcatThresholdBytes {
+	if c.Options.Transport == TransportAuto && !c.autoTailcatEligible() {
 		return
 	}
 	c.tailcat.prepareOnce.Do(func() {
@@ -342,6 +346,9 @@ func (c *Client) peerRequiresTailcat() bool {
 }
 
 func (c *Client) tailcatPathEvent(status string) {
+	if after, ok := strings.CutPrefix(status, "path="); ok {
+		c.updateMultiTailcatRoute(after)
+	}
 	log.Debugf("Tailcat transport: %s", status)
 }
 
@@ -364,6 +371,7 @@ func (c *Client) installTailcatBundle(bundle *tailcatDataBundle, cleanup func(),
 	bundle.addCleanup(cleanup)
 	c.closeTailcatBundle()
 	c.selectedDataTransport.Store(selectedTransportTailcat)
+	c.updateMultiTailcatRoute(tailcatBundlePath(bundle))
 	c.replaceDataConnections(bundle.connections)
 	c.tailcat.bundleMu.Lock()
 	c.tailcat.bundle = bundle

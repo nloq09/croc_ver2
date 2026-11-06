@@ -44,6 +44,9 @@ func Prepare(ctx context.Context, config Config) (*Prepared, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
+	if config.BootstrapRegion != nil {
+		return &Prepared{region: config.BootstrapRegion.Clone()}, nil
+	}
 	info := &tailcat.ConnInfo{RegionID: -1}
 	if err := info.Expand(ctx, tailcat.ExpandForServer); err != nil {
 		return nil, err
@@ -67,6 +70,9 @@ func ListenPrepared(ctx context.Context, sessionKey []byte, config Config, event
 func listen(ctx context.Context, sessionKey []byte, config Config, events PathEvent, region *tailcfg.DERPRegion) (*Listener, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
+	}
+	if region == nil && config.BootstrapRegion != nil {
+		region = config.BootstrapRegion.Clone()
 	}
 	identities, err := deriveSessionIdentities(sessionKey)
 	if err != nil {
@@ -213,6 +219,25 @@ func Dial(ctx context.Context, offer string, sessionKey []byte, config Config, e
 	path := newPathTracker(events)
 	client.Logf = eventLogger(path)
 	owner := &sharedOwner{close: client.Close}
+	// Startup can rebind the DERP connection after the first netcheck. A meow
+	// queued on that old connection can be lost; the native registration is
+	// idempotent, so retry it within the same authenticated identity and deadline.
+	var bootstrapErr error
+	for range 16 {
+		probeCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		_, bootstrapErr = client.Ping(probeCtx)
+		cancel()
+		if bootstrapErr == nil {
+			break
+		}
+		if ctx.Err() != nil || !errors.Is(bootstrapErr, context.DeadlineExceeded) {
+			break
+		}
+	}
+	if bootstrapErr != nil {
+		_ = owner.Close()
+		return nil, fmt.Errorf("register Tailcat peer: %w", bootstrapErr)
+	}
 	connections := make([]net.Conn, config.StreamCount)
 	errs := make(chan error, config.StreamCount)
 	var wg sync.WaitGroup

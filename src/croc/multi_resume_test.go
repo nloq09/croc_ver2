@@ -39,13 +39,11 @@ func TestMultiRecoveryLeaseIsolationReplayExpiry(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, _, err := r.acquire(c.Token); err == nil {
 				t.Error("duplicate active recovery accepted")
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if cRecord.Attempts != 1 || !bRecord.Leased {
@@ -515,9 +513,7 @@ func TestMultiResumeConcurrentSubchunks(t *testing.T) {
 	}
 	var workers sync.WaitGroup
 	for range 8 {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			for position := range positions {
 				if err := cp.claimWrite(0, position, int(step)); err != nil {
 					report(err)
@@ -532,7 +528,7 @@ func TestMultiResumeConcurrentSubchunks(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	workers.Wait()
 	select {

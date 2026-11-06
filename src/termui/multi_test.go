@@ -53,7 +53,7 @@ func TestMultiRendererPreservesTwentyActiveRows(t *testing.T) {
 func TestMultiRendererBoundsHistoryAndTerminalWidth(t *testing.T) {
 	r := MultiRenderer{Writer: io.Discard}
 	r.Update(MultiRow{ID: "active", State: "transferring"}, 0)
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		r.Update(MultiRow{ID: fmt.Sprint(i), State: "completed"}, int64(i))
 	}
 	found := false
@@ -69,7 +69,7 @@ func TestMultiRendererBoundsHistoryAndTerminalWidth(t *testing.T) {
 	r = MultiRenderer{Writer: &output, TTY: true, Width: 32}
 	r.Update(MultiRow{ID: "active", State: "transferring", Sent: 100000000, Total: 200000000, Speed: 1000000}, 100000000)
 	controls := regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
-	for _, line := range strings.Split(controls.ReplaceAllString(output.String(), ""), "\n") {
+	for line := range strings.SplitSeq(controls.ReplaceAllString(output.String(), ""), "\n") {
 		if len(strings.TrimSpace(line)) > 31 {
 			t.Fatalf("terminal row wraps: %q", line)
 		}

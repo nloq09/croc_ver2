@@ -47,6 +47,9 @@ type server struct {
 	admissionLimits               *admissionLimiter
 	fastAdmission                 *RelayCapabilitySet
 	multi                         multiRegistry
+	maxConnections                int
+	connectionsMu                 sync.Mutex
+	connections                   map[net.Conn]struct{}
 
 	// stopRoomCleanup chan struct{}
 	// replaced by stop ctx.go
@@ -95,6 +98,7 @@ const (
 func newDefaultServer() *server {
 	s := new(server)
 	s.maxPendingHandshakes = DEFAULT_MAX_PENDING_HANDSHAKES
+	s.maxConnections = DefaultMaxConnections
 	s.maxPendingHandshakesPerSource = DEFAULT_MAX_PENDING_HANDSHAKES_PER_SOURCE
 	s.firstMessageTimeout = DEFAULT_FIRST_MESSAGE_TIMEOUT
 	s.handshakeTimeout = DEFAULT_HANDSHAKE_TIMEOUT
@@ -287,6 +291,12 @@ func (s *server) serve(listener net.Listener) error {
 			return err
 		}
 		releaseHandshake, rejection := s.pendingHandshakes.acquire(canonicalSource(connection.RemoteAddr()))
+		if rejection == "" && !s.trackConnection(connection) {
+			releaseHandshake()
+			connection.Close()
+			log.Debug("relay connection capacity reached")
+			continue
+		}
 		if rejection != "" {
 			log.Debugf("rejecting client %s: %s", connection.RemoteAddr().String(), rejection)
 			connection.Close()
@@ -302,7 +312,7 @@ func (s *server) serve(listener net.Listener) error {
 			defer s.stop.wg.Done()
 			defer releaseHandshake()
 			stopCloseOnCancel := context.AfterFunc(s.stop.ctx, func() {
-				connection.Close()
+				s.closeTrackedConnection(connection)
 			})
 			defer stopCloseOnCancel()
 
@@ -317,23 +327,27 @@ func (s *server) serve(listener net.Listener) error {
 				} else {
 					log.Debugf("relay-%s: %s", connection.RemoteAddr().String(), errCommunication.Error())
 				}
-				connection.Close()
+				s.closeTrackedConnection(connection)
 				return
 			}
 			if room == pingRoom {
 				log.Debugf("got ping")
-				connection.Close()
+				s.closeTrackedConnection(connection)
 				return
 			}
 			if err := connection.SetDeadline(time.Time{}); err != nil {
 				log.Debugf("relay-%s: failed to clear handshake deadline: %v", connection.RemoteAddr().String(), err)
-				connection.Close()
+				s.closeTrackedConnection(connection)
 				return
 			}
 			room, errCommunication = s.clientCommunication(c, handshake)
 			if errCommunication != nil {
 				log.Debugf("relay-%s: %s", connection.RemoteAddr().String(), errCommunication.Error())
-				connection.Close()
+				s.closeTrackedConnection(connection)
+				return
+			}
+			if strings.HasPrefix(room, multiPrefix) {
+				s.closeTrackedConnection(connection)
 				return
 			}
 			ticker := time.NewTicker(1 * time.Second)
@@ -624,7 +638,7 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 	if admission.evicted {
 		log.Debug("evicting oldest waiting room at capacity")
 		if admission.evictedConnection != nil {
-			admission.evictedConnection.Close()
+			s.closeTrackedConnection(admission.evictedConnection.Connection())
 		}
 	}
 
@@ -642,6 +656,7 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 		return
 	}
 	if admission.full {
+		defer s.closeTrackedConnection(c.Connection())
 		err = sendAdmission("room full")
 		if err != nil {
 			log.Error(err)
@@ -685,19 +700,20 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 
 func (s *server) deleteRoom(room string) {
 	s.rooms.Lock()
-	defer s.rooms.Unlock()
 	roomData, ok := s.rooms.rooms[room]
 	if !ok {
+		s.rooms.Unlock()
 		return
 	}
+	delete(s.rooms.rooms, room)
+	s.rooms.Unlock()
 	log.Debug("deleting room")
 	if roomData.first != nil {
-		roomData.first.Close()
+		s.closeTrackedConnection(roomData.first.Connection())
 	}
 	if roomData.second != nil {
-		roomData.second.Close()
+		s.closeTrackedConnection(roomData.second.Connection())
 	}
-	delete(s.rooms.rooms, room)
 }
 
 // pipe creates a full-duplex pipe between the two sockets and

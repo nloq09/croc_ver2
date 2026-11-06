@@ -1,0 +1,88 @@
+{
+  "transport": "auto",
+  "drop_restart": false,
+  "automatic_data_drop": true,
+  "receivers": 5,
+  "MiB_per_receiver": 16,
+  "wall_seconds": 15.080245699966326,
+  "aggregate_useful_MiB_per_second": 5.304953353656475,
+  "sender_peak_rss_bytes": 45096960,
+  "sender_sampled_cpu_seconds": 1.40625,
+  "peak_sender_goroutines": 338,
+  "peak_sender_heap_bytes": 9692704,
+  "final_metrics": {
+    "active": "0",
+    "authenticating": "0",
+    "payload_bytes": "83886080",
+    "data_frame_bytes": "83998720",
+    "payload_Bps": "0",
+    "reconnects": "1",
+    "failed": "1",
+    "queue_chunks": "0",
+    "queued_bytes": "0",
+    "inflight_chunks": "0",
+    "inflight_bytes": "0",
+    "heap_bytes": "6411176",
+    "runtime_bytes": "33958136",
+    "goroutines": "79"
+  },
+  "endpoints": {
+    "A": {
+      "attempt": "2",
+      "sent": "8388608",
+      "recovered": "8388608",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "D": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "tailcat-direct"
+    },
+    "B": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "C": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "E": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    }
+  },
+  "sha256": "7246d42c0aae1ef5d47d1ae093d76be120a39c28877f73854a4656b9af6b0506",
+  "verified_receivers": 5,
+  "conditions": "five local receiver processes; compression disabled; CPU/RSS sampled 50ms; A/D direct before private TLS DERP shutdown; C falls back after bootstrap unavailable; B/E relay-only",
+  "binary_sha256": "19ab8cb0bccd8801385e40f1ed0e02f8b38bd7d420db8a893a028950ae2b64d3",
+  "args": {
+    "binary": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase5.exe",
+    "relay_only": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase5-relay.exe",
+    "fixture": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\transport-fixture.exe",
+    "transport": "auto",
+    "mib": 16,
+    "rate": "8MiB/s",
+    "per_receiver_rate": "4m",
+    "drop": true,
+    "drop_helper": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase5-e2e.test.exe",
+    "timeout": 90.0,
+    "output": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\docs\\benchmarks\\phase05-mixed-auto-recovery.json"
+  }
+}

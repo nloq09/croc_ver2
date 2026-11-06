@@ -138,6 +138,8 @@ type Options struct {
 	multiProgress  *receiverTracker
 	multiRecovery  *multiRecoveryClient
 	multiUpload    *uploadLane
+	multiHybrid    bool
+	multiTailcat   tailcatDataTransport
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -257,6 +259,7 @@ type Client struct {
 	peerProgressiveHash        bool
 	peerMultiVerification      bool
 	peerMultiResume            bool
+	peerMultiHybrid            bool
 	peerChunkedFileInfo        bool
 	peerStagedTransport        bool
 	peerImplicitTailcatReady   bool
@@ -2830,6 +2833,10 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 		return errors.New("receiver lacks multi lifecycle verification; upgrade receiver")
 	}
 	c.peerMultiResume = supportsFeature(m.Features, multiResumeFeature) && c.Options.multiRecovery != nil
+	c.peerMultiHybrid = supportsFeature(m.Features, multiHybridFeature) && c.Options.multiChild && (!c.Options.IsSender || c.Options.multiHybrid)
+	if c.Options.IsSender && c.Options.multiHybrid && !c.peerMultiHybrid {
+		return recoveryError{"receiver lacks multi-hybrid-v1; upgrade receiver"}
+	}
 	if c.Options.IsSender && c.Options.multiRecovery != nil && !c.peerMultiResume {
 		return recoveryError{"receiver lacks multi-resume-v1; upgrade receiver"}
 	}
@@ -2982,6 +2989,9 @@ func (c *Client) processMessagePakeConfirm(m message.Message, attempt *transferA
 			return err
 		}
 	}
+	if c.peerMultiHybrid && c.peerMultiResume {
+		return nil
+	}
 	return c.activateSecureChannel(attempt)
 }
 
@@ -2995,6 +3005,7 @@ func (c *Client) activateRelayDataChannels(attempt *transferAttemptState) (err e
 		return err
 	}
 	c.selectedDataTransport.Store(selectedTransportRelay)
+	c.Options.multiProgress.route("croc-relay")
 	attempt.finishTailcatSetup()
 	return c.finishDataTransportActivation()
 }
@@ -3156,6 +3167,10 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 	switch m.Type {
 	case message.TypeMultiRecoveryRequest, message.TypeMultiRecoveryGrant, message.TypeMultiRecoveryReject, message.TypeMultiRecoveryChallenge, message.TypeMultiRecoveryProof:
 		err = c.processRecovery(m)
+		if err == nil && c.peerMultiHybrid && c.Options.multiRecovery.ready && !c.Options.multiRecovery.transportStarted {
+			c.Options.multiRecovery.transportStarted = true
+			err = c.activateMultiRecoveryTransport(attempt)
+		}
 	case message.TypeMultiCancel:
 		if !c.Options.IsSender || !c.Options.multiLifecycle {
 			return true, errors.New("unexpected multi cancel")

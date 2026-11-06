@@ -1,0 +1,88 @@
+{
+  "transport": "relay",
+  "drop_restart": false,
+  "automatic_data_drop": false,
+  "receivers": 5,
+  "MiB_per_receiver": 16,
+  "wall_seconds": 10.647484200017061,
+  "aggregate_useful_MiB_per_second": 7.513511971200841,
+  "sender_peak_rss_bytes": 28131328,
+  "sender_sampled_cpu_seconds": 0.25,
+  "peak_sender_goroutines": 36,
+  "peak_sender_heap_bytes": 4314312,
+  "final_metrics": {
+    "active": "0",
+    "authenticating": "0",
+    "payload_bytes": "83886080",
+    "data_frame_bytes": "83998720",
+    "payload_Bps": "0",
+    "reconnects": "0",
+    "failed": "0",
+    "queue_chunks": "0",
+    "queued_bytes": "0",
+    "inflight_chunks": "0",
+    "inflight_bytes": "0",
+    "heap_bytes": "2890176",
+    "runtime_bytes": "19745016",
+    "goroutines": "7"
+  },
+  "endpoints": {
+    "A": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "D": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "B": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "C": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    },
+    "E": {
+      "attempt": "1",
+      "sent": "16777216",
+      "recovered": "0",
+      "verified": "16777216",
+      "total": "16777216",
+      "transport": "croc-relay"
+    }
+  },
+  "sha256": "7246d42c0aae1ef5d47d1ae093d76be120a39c28877f73854a4656b9af6b0506",
+  "verified_receivers": 5,
+  "conditions": "five local receiver processes; compression disabled; CPU/RSS sampled 50ms; all explicit croc relay",
+  "binary_sha256": "7e79fd692a62b0b4f71e9cf092d443a0cf89611adfd979c28cea9af973eadb22",
+  "args": {
+    "binary": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase04-frozen.exe",
+    "relay_only": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase04-frozen.exe",
+    "fixture": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\transport-fixture.exe",
+    "transport": "relay",
+    "mib": 16,
+    "rate": "8MiB/s",
+    "per_receiver_rate": "4m",
+    "drop": false,
+    "drop_helper": null,
+    "timeout": 90.0,
+    "output": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\docs\\benchmarks\\phase05-baseline-relay-16.json"
+  }
+}

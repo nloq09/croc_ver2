@@ -31,6 +31,7 @@ type ReceiverTransition struct {
 type ReceiverSnapshot struct {
 	RecoveredBytes                                    int64
 	Attempt                                           int
+	Transport                                         string
 	SessionID, ReceiverID                             string
 	State                                             ReceiverState
 	TotalBytes, SentBytes, VerifiedBytes, UploadBytes int64
@@ -59,6 +60,23 @@ type receiverTracker struct {
 	outcome        ReceiverState
 	outcomeReason  string
 	recoveredFiles map[int]int64
+}
+
+func (t *receiverTracker) route(route string) {
+	if t == nil {
+		return
+	}
+	switch route {
+	case "croc-relay", "tailcat-direct", "tailcat-derp", "tailcat-connecting":
+	default:
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.value.State.Terminal() {
+		t.value.Transport = route
+		t.value.UpdatedAt = t.now()
+	}
 }
 
 func (t *receiverTracker) recoveryCompleted() bool {

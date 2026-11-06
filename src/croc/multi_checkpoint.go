@@ -32,6 +32,7 @@ type checkpointFile struct {
 }
 type checkpointData struct {
 	Consent                             bool
+	PreferRelay                         bool
 	Version                             int
 	Parent, ReceiverID, Token, Manifest string
 	Expires, Updated                    time.Time
@@ -125,6 +126,20 @@ func (cp *resumeCheckpoint) consented() bool {
 	cp.mu.Lock()
 	defer cp.mu.Unlock()
 	return cp.data.Consent
+}
+
+func (cp *resumeCheckpoint) preferRelay() bool {
+	cp.mu.Lock()
+	defer cp.mu.Unlock()
+	return cp.data.PreferRelay
+}
+
+func (cp *resumeCheckpoint) fallbackToRelay() error {
+	cp.mu.Lock()
+	cp.data.PreferRelay = true
+	cp.revision++
+	cp.mu.Unlock()
+	return cp.flush(true)
 }
 func (cp *resumeCheckpoint) accept() error {
 	cp.mu.Lock()
@@ -316,7 +331,7 @@ func (cp *resumeCheckpoint) plan(ctx context.Context, root *receivefs.Root, inde
 	if f != nil {
 		defer f.Close()
 		buffer := make([]byte, min(int64(resumeBlockSize), max(int64(1), info.Size)))
-		for i := 0; i < blocks; i++ {
+		for i := range blocks {
 			if err = ctx.Err(); err != nil {
 				return nil, false, err
 			}
@@ -340,7 +355,7 @@ func (cp *resumeCheckpoint) plan(ctx context.Context, root *receivefs.Root, inde
 	}
 	step := int64(models.TCP_BUFFER_SIZE / 2)
 	p.ranges = []int64{step}
-	for i := 0; i < blocks; i++ {
+	for i := range blocks {
 		if !bitmapHas(p.verified, i) {
 			p.remaining++
 			start := int64(i) * resumeBlockSize

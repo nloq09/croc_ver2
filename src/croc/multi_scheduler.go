@@ -30,8 +30,8 @@ func ParseMultiUploadRate(value string) (int64, error) {
 		{"g", 1 << 30}, {"G", 1 << 30}, {"m", 1 << 20}, {"M", 1 << 20}, {"k", 1 << 10}, {"K", 1 << 10}}
 	scale := int64(1)
 	for _, unit := range units {
-		if strings.HasSuffix(value, unit.suffix) {
-			value = strings.TrimSuffix(value, unit.suffix)
+		if before, ok := strings.CutSuffix(value, unit.suffix); ok {
+			value = before
 			scale = unit.scale
 			break
 		}

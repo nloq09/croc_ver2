@@ -1,0 +1,31 @@
+services:
+  relay:
+    build: .
+    image: croc-multi:local
+    command: ["relay", "--host", "0.0.0.0", "--ports", "9009,9010", "--source-join-limit", "256", "--max-connections", "256", "--max-pending-handshakes", "128", "--max-pending-handshakes-per-source", "64", "--max-rooms-open", "256", "--room-ttl", "30m", "--room-cleanup-interval", "30s"]
+    ports:
+      - "127.0.0.1:9009:9009"
+      - "127.0.0.1:9010:9010"
+    environment:
+      CROC_PASS_FILE: /run/secrets/relay_password
+      CROC_RELAY_PORTS: 9009,9010
+    secrets:
+      - relay_password
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 1024
+    mem_limit: 512m
+    cpus: 2
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+secrets:
+  relay_password:
+    file: ${CROC_RELAY_PASSWORD_FILE:?Set CROC_RELAY_PASSWORD_FILE to a private relay password file}

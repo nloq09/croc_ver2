@@ -205,7 +205,7 @@ func TestMultiExpiredParentAndRegistryCapacity(t *testing.T) {
 	if !strings.Contains(response, "closed or unknown") {
 		t.Fatalf("expired parent: %s", response)
 	}
-	for i := 0; i < 128; i++ {
+	for i := range 128 {
 		s.multi.parents[strconv.Itoa(i)] = &multiParent{}
 	}
 	response = ""
@@ -303,7 +303,7 @@ func TestMultiLifecycleAdmissionBudgetsAndPendingTTL(t *testing.T) {
 
 func TestMultiLifecycleJoinStopRace(t *testing.T) {
 	ctx, addr := multiTestRelay(t)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		id := fmt.Sprintf("%064x", i+1)
 		parent, err := CreateMultiLifecycle(ctx, addr, "pass", id, 2)
 		if err != nil {

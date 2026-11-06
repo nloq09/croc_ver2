@@ -1,6 +1,24 @@
 #!/bin/sh
 set -e
 
+if [ -n "${CROC_PASS_FILE:-}" ]; then
+    if [ -n "${CROC_PASS:-}" ]; then
+        echo "Set only CROC_PASS_FILE or CROC_PASS" >&2
+        exit 1
+    fi
+    pass_size=$(wc -c < "$CROC_PASS_FILE")
+    if [ "$pass_size" -lt 1 ] || [ "$pass_size" -gt 4096 ]; then
+        echo "Relay password file must contain 1..4096 bytes" >&2
+        exit 1
+    fi
+    CROC_PASS=$(cat "$CROC_PASS_FILE")
+    if [ -z "$CROC_PASS" ]; then
+        echo "Relay password file is empty" >&2
+        exit 1
+    fi
+    export CROC_PASS
+fi
+
 has_option() {
     option=$1
     shift
@@ -54,9 +72,8 @@ case "$service" in
         ;;
 esac
 
-if [ -n "$CROC_PASS" ]; then
-    set -- --pass "$CROC_PASS" "$@"
-fi
+# Both native CLIs consume CROC_PASS through their existing environment flag.
+# Keep the password out of process arguments.
 
 if [ "$service" = web ]; then
     exec /croc-web "$@"

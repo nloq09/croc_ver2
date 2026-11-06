@@ -86,6 +86,9 @@ func validateOfferForSender(offer string, expected key.NodePublic) error {
 		return fmt.Errorf("%w: embedded relay region has no relay nodes", ErrInvalidOffer)
 	}
 	for _, node := range info.Region[0].Nodes {
+		if node != nil && node.InsecureForTests {
+			return fmt.Errorf("%w: DERP TLS verification cannot be disabled", ErrInvalidOffer)
+		}
 		if node == nil || (node.HostName == "" && node.IPv4 == "" && node.IPv6 == "") {
 			return fmt.Errorf("%w: embedded relay node is incomplete", ErrInvalidOffer)
 		}

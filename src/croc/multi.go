@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/schollz/croc/v11/src/message"
+	"github.com/schollz/croc/v11/src/tailcattransport"
 	"github.com/schollz/croc/v11/src/tcp"
 )
 
@@ -57,14 +58,14 @@ func multiOptions(o Options) (Options, error) {
 	if o.Debug || o.Quiet {
 		return o, errors.New("multi-v1 does not support --debug or --quiet in this MVP")
 	}
-	if o.Transport == TransportDERP || o.SendingText || o.ShowQrCode || o.Ask {
+	if (o.Transport == TransportDERP && !o.multiHybrid) || o.SendingText || o.ShowQrCode || o.Ask {
 		return o, errors.New("multi-v1 supports regular files over relay; no text, qrcode, or derp")
 	}
 	o.DisableLocal = true
 	o.RelayAddress6 = ""
 	o.DisableClipboard = true
 	o.multiChild = true
-	if o.IsSender {
+	if o.IsSender && !o.multiHybrid {
 		o.Transport = TransportRelay
 	}
 	return o, nil
@@ -89,6 +90,8 @@ type MultiConfig struct {
 	MaxUploadRate                                   int64 // payload B/s; zero means unlimited
 	ReceiverInflight                                int   // chunks per receiver, 1..8; default 2
 	WriteTimeout                                    time.Duration
+	Transport                                       TransportMode // default relay; auto/derp require authenticated resume and explicit bootstrap
+	Tailcat                                         *tailcattransport.Config
 	legacy                                          bool
 }
 
@@ -115,6 +118,29 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		return err
 	}
 	o.IsSender = true
+	if config.Transport == "" {
+		config.Transport = TransportRelay
+	}
+	mode, err := ParseTransportMode(string(config.Transport))
+	if err != nil {
+		return err
+	}
+	if mode != TransportRelay {
+		if config.legacy || !config.Resume || config.Tailcat == nil || config.Tailcat.BootstrapRegion == nil {
+			return errors.New("multi hybrid transport requires resume and explicit self-hosted Tailcat region")
+		}
+		if !tailcattransport.Available() {
+			return errors.New("multi hybrid transport is unavailable; use a Tailcat-enabled build or --transport relay")
+		}
+		if err := config.Tailcat.Validate(); err != nil {
+			return err
+		}
+		if config.Tailcat.StreamCount > 8 {
+			return errors.New("multi Tailcat streams must be 1..8")
+		}
+		o.multiHybrid = true
+	}
+	o.Transport = mode
 	o, err = multiOptions(o)
 	if err != nil {
 		return err
@@ -391,6 +417,11 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 				}()
 				client, e := NewCtx(childCtx, child)
 				if e == nil {
+					if config.Tailcat != nil && child.multiHybrid {
+						transportConfig := *config.Tailcat
+						transportConfig.BootstrapRegion = transportConfig.BootstrapRegion.Clone()
+						client.tailcat.transport = productionTailcatDataTransport{config: transportConfig}
+					}
 					e = client.Send(cloneMultiManifest(files), cloneMultiManifest(folders), total)
 				}
 				if clientRecovery != nil {
@@ -449,8 +480,7 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 			state, reason := ReceiverCompleted, "receiver verified transfer"
 			if result.err != nil {
 				state, reason = ReceiverFailed, "transfer failed"
-				var rejected recoveryError
-				if errors.As(result.err, &rejected) {
+				if rejected, ok := errors.AsType[recoveryError](result.err); ok {
 					reason = rejected.Code
 				}
 				if ctx.Err() != nil {
@@ -498,7 +528,7 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 					delete(lastSample, key)
 					continue
 				}
-				if previous := last[key]; !v.State.Terminal() && (v.State != previous.State || v.UploadBytes != previous.UploadBytes || v.VerifiedBytes != previous.VerifiedBytes || previous.BytesPerSecond > 0) {
+				if previous := last[key]; !v.State.Terminal() && (v.State != previous.State || v.Transport != previous.Transport || v.UploadBytes != previous.UploadBytes || v.VerifiedBytes != previous.VerifiedBytes || previous.BytesPerSecond > 0) {
 					emit("ReceiverProgress", t)
 				}
 			}
@@ -526,7 +556,7 @@ func ReceiveMulti(ctx context.Context, o Options) error {
 	}
 	defer cp.close()
 	var retryDeadline time.Time
-	for attempt := 0; attempt < 5; attempt++ {
+	for attempt := range 5 {
 		attemptCtx := ctx
 		cancel := func() {}
 		if !retryDeadline.IsZero() {
@@ -549,8 +579,18 @@ func ReceiveMulti(ctx context.Context, o Options) error {
 			return e
 		}
 		var protocolErr recoveryError
+		if isMultiRouteProtocolError(err) {
+			return err
+		}
+		var routeFailure multiRouteDisconnect
+		routeRetry := errors.As(err, &routeFailure)
+		if routeRetry {
+			if err := cp.fallbackToRelay(); err != nil {
+				return err
+			}
+		}
 		var netErr net.Error
-		if cp.token() == "" || errors.As(err, &protocolErr) || (!isTransferDisconnectError(err) && !errors.Is(err, io.EOF) && !errors.Is(err, ErrRelayConnection) && !errors.As(err, &netErr)) {
+		if cp.token() == "" || errors.As(err, &protocolErr) || (!routeRetry && !isTransferDisconnectError(err) && !errors.Is(err, io.EOF) && !errors.Is(err, ErrRelayConnection) && !errors.As(err, &netErr)) {
 			return err
 		}
 		if attempt == 4 {
@@ -611,6 +651,9 @@ func receiveMultiAttempt(ctx context.Context, o Options, cp *resumeCheckpoint) e
 	if err != nil {
 		return err
 	}
+	if o.multiTailcat != nil {
+		client.tailcat.transport = o.multiTailcat
+	}
 	callbackDone := make(chan struct{})
 	stopCallback := context.AfterFunc(ctx, func() {
 		defer close(callbackDone)
@@ -642,6 +685,9 @@ func receiveMultiAttempt(ctx context.Context, o Options, cp *resumeCheckpoint) e
 	err = client.Receive()
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if client.peerMultiHybrid && !client.peerRequiresTailcat() && client.selectedDataTransport.Load() == selectedTransportTailcat && !isMultiRouteProtocolError(err) && (isTransferDisconnectError(err) || errors.Is(err, ErrDERPConnection)) {
+		return multiRouteDisconnect{err}
 	}
 	return err
 }

@@ -20,6 +20,18 @@ const (
 
 type serverOptsFunc func(s *server) error
 
+// WithMaxConnections caps all live sockets on this port, including established
+// pairs and authenticated parents as well as incomplete handshakes.
+func WithMaxConnections(limit int) serverOptsFunc {
+	return func(s *server) error {
+		if limit <= 0 {
+			return fmt.Errorf("max connections must be positive")
+		}
+		s.maxConnections = limit
+		return nil
+	}
+}
+
 func WithBanner(banner ...string) serverOptsFunc {
 	return func(s *server) error {
 		if len(banner) > 0 {

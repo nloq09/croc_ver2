@@ -358,12 +358,10 @@ func TestMultiSchedulerNativeSlowPeerDoesNotBlockThreeFastPeers(t *testing.T) {
 					}
 				}()
 			}
-			workers.Add(1)
-			go func() {
-				defer workers.Done()
+			workers.Go(func() {
 				defer left.Close()
 				client.sendData(stream, comm.New(left), f, queue, attempt)
-			}()
+			})
 		}
 	}
 	for range 3 {

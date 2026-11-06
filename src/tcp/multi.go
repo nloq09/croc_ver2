@@ -51,7 +51,7 @@ func validMultiID(id string) bool {
 // serveMulti runs only after the existing password-authenticated relay handshake.
 // The registry never sees a transfer password, key, manifest, or plaintext file.
 func (s *server) serveMulti(c *comm.Comm, room string, admit func(string) error) error {
-	defer c.Close()
+	defer s.closeTrackedConnection(c.Connection())
 	parts := strings.Split(strings.TrimPrefix(room, multiPrefix), "/")
 	if len(parts) != 3 || !validMultiID(parts[1]) {
 		return admit("invalid multi-v1 request")

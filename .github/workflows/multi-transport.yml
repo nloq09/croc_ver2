@@ -1,0 +1,95 @@
+name: Multi transport
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: multi-transport-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '^1.27.3'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Race and security regressions
+        run: go test -race ./src/tcp ./src/croc ./src/tailcattransport ./src/cli -run 'Test(Connection|Multi|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
+      - name: Build independent endpoints and private TLS DERP fixture
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          go build -o artifacts/croc.exe .
+          go build -tags croc_no_tailcat -o artifacts/relay-only.exe .
+          go test -c -o artifacts/croc-e2e.test.exe ./src/croc
+          go build -o artifacts/transport-fixture.exe ./scripts/transport-fixture
+      - name: Five mixed receivers and real data-plane failure
+        run: python -B scripts/multi_transport_e2e.py --binary artifacts/croc.exe --relay-only artifacts/relay-only.exe --fixture artifacts/transport-fixture.exe --drop-helper artifacts/croc-e2e.test.exe --timeout 120 --output artifacts/mixed.json
+      - name: Existing lifecycle and recovery regressions
+        run: |
+          python -B scripts/multi_e2e.py --binary artifacts/croc.exe --resume
+          python -B scripts/multi_lifecycle_e2e.py --binary artifacts/croc.exe
+          python -B scripts/multi_resume_e2e.py --binary artifacts/croc.exe --rate 4MiB/s
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: multi-transport-${{ matrix.os }}
+          path: artifacts/*.json
+          retention-days: 7
+  operations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '^1.27.3'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Build actual historical client and candidate
+        run: |
+          mkdir -p artifacts/old artifacts/previous
+          git archive ebcdc31b413991e4892260b9f43697eb1797f7ca | tar -x -C artifacts/old
+          go build -o artifacts/croc .
+          (cd artifacts/old && go build -o ../frozen .)
+          git archive a89697817a2753b0231dad92c60cbdbaf0fa2f1e | tar -x -C artifacts/previous
+          (cd artifacts/previous && go build -o ../phase04 .)
+      - name: Compatibility and real relay stop/restart
+        run: python -B scripts/multi_ops_e2e.py --binary artifacts/croc --old artifacts/frozen --previous artifacts/phase04 --output artifacts/ops.json
+      - name: Validate existing container and secret-file deployment
+        run: |
+          sh -n croc-entrypoint.sh
+          head -c 32 /dev/urandom | base64 > "$RUNNER_TEMP/croc-multi-password"
+          export CROC_RELAY_PASSWORD_FILE="$RUNNER_TEMP/croc-multi-password"
+          docker compose -f compose.multi.yml config --quiet
+          docker compose -f compose.multi.yml up --build --wait --wait-timeout 300
+          docker compose -f compose.multi.yml exec -T relay /croc-entrypoint.sh --relay 127.0.0.1:9009 relay-check --ports 9009,9010
+      - name: Stop container
+        if: always()
+        run: docker compose -f compose.multi.yml down
+        env:
+          CROC_RELAY_PASSWORD_FILE: ${{ runner.temp }}/croc-multi-password
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: multi-operations
+          path: artifacts/*.json
+          retention-days: 7

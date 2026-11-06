@@ -31,7 +31,7 @@ func TestMultiStateTransitionsAndTerminalRace(t *testing.T) {
 	}
 	now = now.Add(time.Second)
 	var wg sync.WaitGroup
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()

@@ -4,6 +4,8 @@
 croc
 croc-web
 tmp
+bin
+artifacts
 web/.e2e
 web/coverage
 web/dist

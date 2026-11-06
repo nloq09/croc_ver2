@@ -178,18 +178,19 @@ func minTime(a, b time.Time) time.Time {
 }
 
 type multiRecoveryClient struct {
-	lookup                   string
-	clientNonce, serverNonce []byte
-	verifier                 [32]byte
-	proofTimer               *time.Timer
-	requested, proven        bool
-	registry                 *recoveryRegistry
-	checkpoint               *resumeCheckpoint
-	bind                     func(context.Context, string, int) error
-	sources                  []FileInfo
-	lease                    *recoveryRecord
-	leaseAttempt             int
-	ready                    bool // owned by the client's control loop; published to data workers before start
+	lookup                       string
+	clientNonce, serverNonce     []byte
+	verifier                     [32]byte
+	proofTimer                   *time.Timer
+	requested, proven            bool
+	registry                     *recoveryRegistry
+	checkpoint                   *resumeCheckpoint
+	bind                         func(context.Context, string, int) error
+	sources                      []FileInfo
+	lease                        *recoveryRecord
+	leaseAttempt                 int
+	ready                        bool // owned by the client's control loop; published to data workers before start
+	forceRelay, transportStarted bool
 }
 
 func (c *Client) sendRecoveryRequest() error {
@@ -208,7 +209,11 @@ func (c *Client) sendRecoveryRequest() error {
 			return err
 		}
 	}
-	return message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeMultiRecoveryRequest, Message: lookup, Bytes: r.clientNonce})
+	preferRelay := 0
+	if c.peerMultiHybrid && r.checkpoint.preferRelay() {
+		preferRelay = 1
+	}
+	return message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeMultiRecoveryRequest, Message: lookup, Bytes: r.clientNonce, Num: preferRelay})
 }
 
 func (c *Client) grantRecovery(grant recoveryGrant, record *recoveryRecord) error {
@@ -306,7 +311,7 @@ func rejectRecoveryNamespace(files, folders []FileInfo) error {
 			if err != nil {
 				return err
 			}
-			for _, component := range strings.Split(name, "/") {
+			for component := range strings.SplitSeq(name, "/") {
 				if receivefs.CollisionKey(component) == ".croc-resume" {
 					return recoveryError{"checkpoint directory is reserved"}
 				}
@@ -425,6 +430,10 @@ func (c *Client) processRecovery(m message.Message) error {
 			return recoveryError{"unexpected request"}
 		}
 		r.requested = true
+		if m.Num < 0 || m.Num > 1 || (m.Num != 0 && !c.peerMultiHybrid) {
+			return recoveryError{"invalid recovery route preference"}
+		}
+		r.forceRelay = m.Num == 1
 		if m.Message == "" {
 			if len(m.Bytes) != 0 {
 				return c.rejectRecovery(recoveryError{"invalid token"})
@@ -519,8 +528,7 @@ func (c *Client) processRecovery(m message.Message) error {
 }
 func (c *Client) rejectRecovery(err error) error {
 	code := "request rejected"
-	var rejected recoveryError
-	if errors.As(err, &rejected) {
+	if rejected, ok := errors.AsType[recoveryError](err); ok {
 		code = rejected.Code
 	}
 	_ = message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeMultiRecoveryReject, Message: code})

@@ -8,6 +8,7 @@ import (
 
 // MultiRow is presentation data only; it contains no invitations or peer identities.
 type MultiRow struct {
+	Transport             string
 	ID, State             string
 	Reason                string
 	Sent, Verified, Total int64
@@ -91,6 +92,9 @@ func multiRowText(v MultiRow) string {
 		id = id[:8]
 	}
 	text := fmt.Sprintf("receiver=%s state=%s progress=%.1f%% sent=%d recovered=%d verified=%d total=%d speed=%.0fB/s attempt=%d", id, v.State, percent, v.Sent, v.Recovered, v.Verified, v.Total, v.Speed, v.Attempt)
+	if v.Transport != "" {
+		text += fmt.Sprintf(" transport=%s", v.Transport)
+	}
 	if v.State == "failed" && v.Reason != "" {
 		text += fmt.Sprintf(" reason=%q", v.Reason)
 	}
@@ -134,6 +138,9 @@ func (r *MultiRenderer) redraw(upload int64) {
 			id = id[:8]
 		}
 		row := fmt.Sprintf("%s %-14s %5.1f%% %s/%s verified=%s %s/s", id, v.State, percent, multiByteText(v.Sent), multiByteText(v.Total), multiByteText(v.Verified), multiByteText(int64(v.Speed)))
+		if v.Transport != "" {
+			row = fmt.Sprintf("%s %s %s %.1f%% %s/%s V=%s %s/s", id, v.State, v.Transport, percent, multiByteText(v.Sent), multiByteText(v.Total), multiByteText(v.Verified), multiByteText(int64(v.Speed)))
+		}
 		if v.State == "failed" && v.Reason != "" {
 			row = fmt.Sprintf("%s failed %.1f%% %s/%s: %s", id, percent, multiByteText(v.Sent), multiByteText(v.Total), v.Reason)
 		}

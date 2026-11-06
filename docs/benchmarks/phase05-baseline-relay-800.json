@@ -1,0 +1,89 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "transport": "relay",
+  "drop_restart": false,
+  "automatic_data_drop": false,
+  "receivers": 5,
+  "MiB_per_receiver": 800,
+  "wall_seconds": 13.82271259999834,
+  "aggregate_useful_MiB_per_second": 289.378801090061,
+  "sender_peak_rss_bytes": 29544448,
+  "sender_sampled_cpu_seconds": 22.0,
+  "peak_sender_goroutines": 35,
+  "peak_sender_heap_bytes": 4119632,
+  "final_metrics": {
+    "active": "0",
+    "authenticating": "0",
+    "payload_bytes": "4194304000",
+    "data_frame_bytes": "4199936000",
+    "payload_Bps": "0",
+    "reconnects": "0",
+    "failed": "0",
+    "queue_chunks": "0",
+    "queued_bytes": "0",
+    "inflight_chunks": "0",
+    "inflight_bytes": "0",
+    "heap_bytes": "4027168",
+    "runtime_bytes": "20556024",
+    "goroutines": "7"
+  },
+  "endpoints": {
+    "A": {
+      "attempt": "1",
+      "sent": "838860800",
+      "recovered": "0",
+      "verified": "838860800",
+      "total": "838860800",
+      "transport": "croc-relay"
+    },
+    "D": {
+      "attempt": "1",
+      "sent": "838860800",
+      "recovered": "0",
+      "verified": "838860800",
+      "total": "838860800",
+      "transport": "croc-relay"
+    },
+    "B": {
+      "attempt": "1",
+      "sent": "838860800",
+      "recovered": "0",
+      "verified": "838860800",
+      "total": "838860800",
+      "transport": "croc-relay"
+    },
+    "C": {
+      "attempt": "1",
+      "sent": "838860800",
+      "recovered": "0",
+      "verified": "838860800",
+      "total": "838860800",
+      "transport": "croc-relay"
+    },
+    "E": {
+      "attempt": "1",
+      "sent": "838860800",
+      "recovered": "0",
+      "verified": "838860800",
+      "total": "838860800",
+      "transport": "croc-relay"
+    }
+  },
+  "sha256": "f90cc55d4b4056fcb19eeb33b4b4ce4f92d376389e11d54479d27e9cef572aed",
+  "verified_receivers": 5,
+  "conditions": "five local receiver processes; compression disabled; CPU/RSS sampled 50ms; all explicit croc relay",
+  "binary_sha256": "7e79fd692a62b0b4f71e9cf092d443a0cf89611adfd979c28cea9af973eadb22",
+  "args": {
+    "binary": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase04-frozen.exe",
+    "relay_only": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\croc-phase04-frozen.exe",
+    "fixture": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\bin\\transport-fixture.exe",
+    "transport": "relay",
+    "mib": 800,
+    "rate": "0",
+    "per_receiver_rate": "0",
+    "drop": false,
+    "drop_helper": null,
+    "timeout": 180.0,
+    "output": "C:\\Users\\hi\\OneDrive\\Documents\\Uet\\laptrinhmang\\CKi\\croc\\docs\\benchmarks\\phase05-baseline-relay-800.json"
+  }
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/schollz/croc/v11/src/models"
 	"github.com/schollz/croc/v11/src/publicrelay"
 	"github.com/schollz/croc/v11/src/storeclient"
+	"github.com/schollz/croc/v11/src/tailcattransport"
 	"github.com/schollz/croc/v11/src/tcp"
 	"github.com/schollz/croc/v11/src/termui"
 	"github.com/schollz/croc/v11/src/utils"
@@ -88,6 +89,25 @@ func newApp() *cli.App {
       CROC_SECRET=six-word-invitation croc ssh`
 	app.Commands = []*cli.Command{
 		{
+			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, multi capability and password",
+			Flags: []cli.Flag{&cli.StringFlag{Name: "ports", Usage: "comma-separated control/data ports; defaults to control port"}, &cli.DurationFlag{Name: "timeout", Value: 8 * time.Second, Usage: "overall readiness deadline (1s..30s)"}},
+			Action: func(c *cli.Context) error {
+				if !c.IsSet("relay") {
+					return errors.New("relay-check requires explicit --relay host:port")
+				}
+				if c.Duration("timeout") < time.Second || c.Duration("timeout") > 30*time.Second {
+					return errors.New("readiness timeout must be 1s..30s")
+				}
+				ctx, cancel := context.WithTimeout(c.Context, c.Duration("timeout"))
+				defer cancel()
+				if err := tcp.CheckMultiReadiness(ctx, c.String("relay"), c.String("pass"), parseRelayPorts(c.String("ports"))); err != nil {
+					return err
+				}
+				fmt.Fprintln(os.Stdout, "relay ready: croc protocol, multi capability and password verified")
+				return nil
+			},
+		},
+		{
 			Name:        "send",
 			Usage:       "send file(s), or folder (see options with croc send -h)",
 			Description: "send file(s), or folder",
@@ -103,6 +123,7 @@ func newApp() *cli.App {
 				&cli.BoolFlag{Name: "zip", Usage: "zip folder before sending"},
 				&cli.StringFlag{Name: "code", Aliases: []string{"c"}, Usage: "codephrase used to connect to relay (at least 6 characters)"},
 				&cli.StringFlag{Name: "transport", Value: string(croc.TransportAuto), Usage: "sender file data transport (auto, derp, relay)"},
+				&cli.StringFlag{Name: "tailcat-region", Usage: "self-hosted TLS DERP region JSON for multi --transport auto/derp (requires --multi-resume)"},
 				&cli.StringFlag{Name: "hash", Value: "xxhash", Usage: "hash algorithm (xxhash, imohash, md5, highway)"},
 				&cli.StringFlag{Name: "text", Aliases: []string{"t"}, Usage: "send some text"},
 				&cli.BoolFlag{Name: "no-local", Usage: "disable local relay when sending"},
@@ -177,6 +198,7 @@ func newApp() *cli.App {
 				&cli.IntFlag{Name: "transfers", Value: 5, Usage: "number of ports to use for relay"},
 				&cli.IntFlag{Name: "max-rooms-open", Value: tcp.DEFAULT_MAX_ROOMS_OPEN, Usage: "maximum waiting rooms per relay port", EnvVars: []string{"CROC_MAX_ROOMS_OPEN"}},
 				&cli.IntFlag{Name: "max-pending-handshakes", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES, Usage: "maximum incomplete handshakes per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES"}},
+				&cli.IntFlag{Name: "max-connections", Value: tcp.DefaultMaxConnections, Usage: "maximum live sockets per relay port, including established pairs", EnvVars: []string{"CROC_MAX_CONNECTIONS"}},
 				&cli.IntFlag{Name: "max-pending-handshakes-per-source", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES_PER_SOURCE, Usage: "maximum incomplete handshakes per source IP per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES_PER_SOURCE"}},
 				&cli.DurationFlag{Name: "first-message-timeout", Value: tcp.DEFAULT_FIRST_MESSAGE_TIMEOUT, Usage: "maximum time from accepting a connection to its first complete protocol message", EnvVars: []string{"CROC_FIRST_MESSAGE_TIMEOUT"}},
 				&cli.DurationFlag{Name: "handshake-timeout", Value: tcp.DEFAULT_HANDSHAKE_TIMEOUT, Usage: "maximum time for an initial relay handshake", EnvVars: []string{"CROC_HANDSHAKE_TIMEOUT"}},
@@ -649,6 +671,33 @@ func send(c *cli.Context) (err error) {
 	if c.Bool("multi") && (c.Int("max-receivers") < 1 || c.Int("max-receivers") > 20) {
 		return errors.New("--max-receivers must be between 1 and 20")
 	}
+	var multiTailcat *tailcattransport.Config
+	if c.IsSet("tailcat-region") && !c.Bool("multi") {
+		return errors.New("--tailcat-region requires --multi")
+	}
+	if c.Bool("multi") {
+		if !c.IsSet("transport") {
+			transport = croc.TransportRelay
+		}
+		if transport != croc.TransportRelay {
+			if !c.Bool("multi-resume") {
+				return errors.New("multi --transport auto/derp requires --multi-resume")
+			}
+			if !c.IsSet("tailcat-region") {
+				return errors.New("multi hybrid requires explicit --tailcat-region for self-hosted DERP")
+			}
+			if !tailcattransport.Available() {
+				return errors.New("multi hybrid requires a Tailcat-enabled build; use --transport relay")
+			}
+			region, err := tailcattransport.LoadRegionFile(c.String("tailcat-region"))
+			if err != nil {
+				return err
+			}
+			multiTailcat = &tailcattransport.Config{StreamCount: 8, BootstrapRegion: region}
+		} else if c.IsSet("tailcat-region") {
+			return errors.New("--tailcat-region requires multi --transport auto or derp")
+		}
+	}
 	if stored && transport != croc.TransportAuto {
 		return errors.New("--transport must be auto for stored transfers")
 	}
@@ -887,7 +936,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 	if c.Bool("multi") {
 		progressOutput, _ := termui.Output(os.Stderr)
 		renderer := &termui.MultiRenderer{Writer: progressOutput, TTY: term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"}
-		config := croc.MultiConfig{MaxUploadRate: maxUploadRate, ReceiverInflight: c.Int("receiver-inflight"), Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnMetrics: func(m croc.MultiMetrics) {
+		config := croc.MultiConfig{Transport: transport, Tailcat: multiTailcat, MaxUploadRate: maxUploadRate, ReceiverInflight: c.Int("receiver-inflight"), Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnMetrics: func(m croc.MultiMetrics) {
 			if renderer.TTY {
 				renderer.Summary(fmt.Sprintf("active=%d q=%d flight=%d %.1fMiB/s heap=%.0fMiB go=%d retry=%d fail=%d", m.ActiveReceivers, m.QueueChunks, m.InflightChunks, m.PayloadBytesPerSecond/(1<<20), float64(m.HeapBytes)/(1<<20), m.Goroutines, m.Reconnects, m.FailedAttempts), m.PayloadBytes)
 				return
@@ -905,7 +954,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 				renderer.Remove(v.ReceiverID, event.TotalUploadBytes)
 				return
 			}
-			renderer.Update(termui.MultiRow{ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
+			renderer.Update(termui.MultiRow{Transport: v.Transport, ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
 		}}
 		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
 			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)
@@ -1242,6 +1291,10 @@ Run croc with no argument and paste the link at the prompt, or use:
 func relay(c *cli.Context) (err error) {
 	log.Infof("starting croc relay version %v", Version)
 	maxRoomsOpen := c.Int("max-rooms-open")
+	maxConnections := c.Int("max-connections")
+	if maxConnections <= 0 {
+		return errors.New("--max-connections must be positive")
+	}
 	if maxRoomsOpen <= 0 {
 		return fmt.Errorf("--max-rooms-open must be positive")
 	}
@@ -1345,6 +1398,7 @@ func relay(c *cli.Context) (err error) {
 				determinePass(c),
 				tcp.WithLogLevel(debugString),
 				tcp.WithMaxRoomsOpen(maxRoomsOpen),
+				tcp.WithMaxConnections(maxConnections),
 				tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 				tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 				tcp.WithFirstMessageTimeout(firstMessageTimeout),
@@ -1365,6 +1419,7 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithBanner(tcpPorts),
 		tcp.WithLogLevel(debugString),
 		tcp.WithMaxRoomsOpen(maxRoomsOpen),
+		tcp.WithMaxConnections(maxConnections),
 		tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 		tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 		tcp.WithFirstMessageTimeout(firstMessageTimeout),

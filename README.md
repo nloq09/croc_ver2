@@ -65,8 +65,8 @@ sends an authenticated final receipt. TTY output updates separate receiver
 rows; redirected output uses plain lines, coalesced every 250ms. No receiver IP,
 machine ID, room nonce or transfer key appears in the default progress output.
 
-An explicit `--relay` is required. Public relay discovery, local discovery,
-strict DERP, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
+An explicit `--relay` is required. Public relay discovery, legacy local relay
+discovery, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
 Older relays receive a capability probe and produce an actionable upgrade error;
 older clients must upgrade to recognize `m1-` invitations. Multi mode cannot be
 combined with `--store`; stored transfers retain their separate lifecycle.
@@ -131,6 +131,42 @@ heap and goroutine metrics alongside receiver progress. A controlled loopback/NA
 private relay explicitly and verifies SHA-256 on every destination. See the
 [phase 04 report, results and runnable commands](docs/multi-receiver-benchmark.md)
 and [raw benchmark CSV/JSON](docs/benchmarks/).
+
+### Independent direct paths and relay fallback (phase 05)
+
+Multi-receiver is a **feature of this fork**, not an upstream croc guarantee.
+Multi continues to default to croc relay. Opt into native Tailcat direct/DERP
+negotiation separately for each receiver using an explicitly configured TLS DERP
+bootstrap owned by your deployment:
+
+```sh
+croc --relay YOUR_RELAY:9009 send --multi --multi-resume --transport auto --tailcat-region region.json --max-receivers 5 --multi-until 5 --max-upload-rate 8MiB/s file.zip
+
+# Receivers paste the same invitation, each in its own output directory:
+croc --relay YOUR_RELAY:9009 --out received
+
+# Check every declared relay port, multi capability and the configured password:
+croc --relay YOUR_RELAY:9009 relay-check --ports 9009,9010
+```
+
+Phase05 sender and receivers negotiate `multi-hybrid-v1`; use phase04-or-newer
+relay. The existing PAKE-bound Tailcat implementation supplies direct UDP paths
+and TLS DERP fallback. If that setup is unavailable, `auto` selects the normal
+encrypted croc relay. If an active Tailcat data connection breaks, recovery
+rehashes disk blocks and authenticates a fresh child over croc relay, without
+restarting the other receivers. Progress adds `transport=croc-relay`,
+`tailcat-direct`, `tailcat-derp` or `tailcat-connecting`.
+
+`--transport derp` retains the native CLI meaning: require Tailcat, including
+its direct path when available; it forbids croc-relay fallback. Hybrid requires
+`--multi-resume` and `--tailcat-region`; it never fetches a public DERP map.
+The control relay must remain available even for direct transfers. Parent state
+does not survive sender or relay restart; start a new session after either.
+
+See the [phase05 implementation, tests and benchmark report](docs/multi-receiver-production.md),
+[self-host operations and region JSON](docs/self-hosted-relay.md),
+[threat model](docs/multi-receiver-threat-model.md), and
+[fork release/rollback checklist](docs/multi-release-checklist.md).
 
 ![Example](src/install/customization.gif)
 

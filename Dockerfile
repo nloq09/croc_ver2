@@ -44,14 +44,12 @@ RUN mkdir -p /www/croc/storage \
 
 USER nobody
 
-# Simple TCP health check with nc!
+# Framed protocol, data-port, capability and password readiness.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD sh -c ' \
     P="${CROC_RELAY_PORTS:-${CROC_PORTS:-${CROC_PORT:-9009}}}"; \
-    IFS=,; set -- $P; \
-    for p in "$@"; do \
-        nc -z -w 3 localhost "$p" || exit 1; \
-    done'
+    FIRST="${P%%,*}"; \
+    /croc-entrypoint.sh --relay "127.0.0.1:$FIRST" relay-check --ports "$P" --timeout 8s'
 
 ENTRYPOINT ["/croc-entrypoint.sh"]
 CMD ["relay"]

@@ -31,7 +31,7 @@ both the container and a permitted external client to verify firewall routing.
 | `--first-message-timeout`, `--handshake-timeout` | Existing bounded relay deadlines | Bound silent/partial clients |
 | `--max-rooms-open` | Existing waiting-room cap per port | Oldest waiting-room eviction, with sockets closed |
 | `--source-join-limit`, `--room-join-limit`, `--join-limit-window` | Existing sliding-window admission | Explicitly raise source joins for controlled multi/NAT tests |
-| `--room-ttl`, `--room-cleanup-interval` | Existing room lifetime/cleanup | Independent from parent TTL |
+| `--room-ttl`, `--room-cleanup-interval` | 3h / 10m defaults; Compose uses 30m / 30s | New CLI/env wiring to existing per-port room expiration; independent from parent TTL |
 | `relay-check --timeout` | 8s; accepts 1s..30s | Whole check deadline, including authentication |
 
 Inspect `croc relay --help` for the exact current defaults. Capacity planning:

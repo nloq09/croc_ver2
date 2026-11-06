@@ -81,6 +81,10 @@ Handshake failure, room denial/eviction, paired close, parent close and shutdown
 release tracking idempotently. A previously unclosed third socket denied by a
 full room is now closed. Room deletion releases its lock before closing sockets.
 Existing pending-handshake, room TTL and join-admission bounds remain active.
+CLI `--room-ttl` / `--room-cleanup-interval` (env `CROC_ROOM_TTL` /
+`CROC_ROOM_CLEANUP_INTERVAL`) now configure the existing expiration engine on
+both control and data ports, preserving its 3h/10m defaults. Nonpositive values
+are rejected. An actual two-port CLI test verifies expiration and cancellation.
 
 `relay-check` checks declared ports with framed ping/pong, then authenticates a
 short-lived scaled parent. It has a whole-operation deadline and redacted errors;

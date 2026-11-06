@@ -197,6 +197,8 @@ func newApp() *cli.App {
 				&cli.IntFlag{Name: "port", Value: 9009, Usage: "base port for the relay", EnvVars: []string{"CROC_PORT"}},
 				&cli.IntFlag{Name: "transfers", Value: 5, Usage: "number of ports to use for relay"},
 				&cli.IntFlag{Name: "max-rooms-open", Value: tcp.DEFAULT_MAX_ROOMS_OPEN, Usage: "maximum waiting rooms per relay port", EnvVars: []string{"CROC_MAX_ROOMS_OPEN"}},
+				&cli.DurationFlag{Name: "room-ttl", Value: tcp.DEFAULT_ROOM_TTL, Usage: "maximum relay room lifetime", EnvVars: []string{"CROC_ROOM_TTL"}},
+				&cli.DurationFlag{Name: "room-cleanup-interval", Value: tcp.DEFAULT_ROOM_CLEANUP_INTERVAL, Usage: "interval between relay room expiration checks", EnvVars: []string{"CROC_ROOM_CLEANUP_INTERVAL"}},
 				&cli.IntFlag{Name: "max-pending-handshakes", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES, Usage: "maximum incomplete handshakes per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES"}},
 				&cli.IntFlag{Name: "max-connections", Value: tcp.DefaultMaxConnections, Usage: "maximum live sockets per relay port, including established pairs", EnvVars: []string{"CROC_MAX_CONNECTIONS"}},
 				&cli.IntFlag{Name: "max-pending-handshakes-per-source", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES_PER_SOURCE, Usage: "maximum incomplete handshakes per source IP per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES_PER_SOURCE"}},
@@ -1298,6 +1300,14 @@ func relay(c *cli.Context) (err error) {
 	if maxRoomsOpen <= 0 {
 		return fmt.Errorf("--max-rooms-open must be positive")
 	}
+	roomTTL := c.Duration("room-ttl")
+	if roomTTL <= 0 {
+		return errors.New("--room-ttl must be positive")
+	}
+	roomCleanupInterval := c.Duration("room-cleanup-interval")
+	if roomCleanupInterval <= 0 {
+		return errors.New("--room-cleanup-interval must be positive")
+	}
 	maxPendingHandshakes := c.Int("max-pending-handshakes")
 	if maxPendingHandshakes <= 0 {
 		return fmt.Errorf("--max-pending-handshakes must be positive")
@@ -1399,6 +1409,8 @@ func relay(c *cli.Context) (err error) {
 				tcp.WithLogLevel(debugString),
 				tcp.WithMaxRoomsOpen(maxRoomsOpen),
 				tcp.WithMaxConnections(maxConnections),
+				tcp.WithRoomTTL(roomTTL),
+				tcp.WithRoomCleanupInterval(roomCleanupInterval),
 				tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 				tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 				tcp.WithFirstMessageTimeout(firstMessageTimeout),
@@ -1420,6 +1432,8 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithLogLevel(debugString),
 		tcp.WithMaxRoomsOpen(maxRoomsOpen),
 		tcp.WithMaxConnections(maxConnections),
+		tcp.WithRoomTTL(roomTTL),
+		tcp.WithRoomCleanupInterval(roomCleanupInterval),
 		tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 		tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 		tcp.WithFirstMessageTimeout(firstMessageTimeout),

@@ -80,7 +80,11 @@ jobs:
           head -c 32 /dev/urandom | base64 > "$RUNNER_TEMP/croc-multi-password"
           export CROC_RELAY_PASSWORD_FILE="$RUNNER_TEMP/croc-multi-password"
           docker compose -f compose.multi.yml config --quiet
-          docker compose -f compose.multi.yml up --build --wait --wait-timeout 300
+          if ! docker compose -f compose.multi.yml up --build --wait --wait-timeout 300; then
+            docker compose -f compose.multi.yml logs --no-color --tail 40
+            docker inspect --format '{{.State.Error}} {{if .State.Health}}{{range .State.Health.Log}}{{.ExitCode}} {{.Output}}{{end}}{{end}}' "$(docker compose -f compose.multi.yml ps -aq relay)"
+            exit 1
+          fi
           docker compose -f compose.multi.yml exec -T relay /croc-entrypoint.sh --relay 127.0.0.1:9009 relay-check --ports 9009,9010
       - name: Stop container
         if: always()

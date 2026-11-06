@@ -27,10 +27,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+      - name: Mesh core race regressions
+        run: go test -race -timeout 5m ./src/mesh
       - name: Race and security regressions
-        run: |
-          go test -race ./src/mesh
-          go test -race ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
+        run: go test -race -timeout 5m ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
       - name: Build independent endpoints and private TLS DERP fixture
         shell: bash
         run: |
@@ -41,11 +41,12 @@ jobs:
           go build -o artifacts/transport-fixture.exe ./scripts/transport-fixture
       - name: Five mixed receivers and real data-plane failure
         run: python -B scripts/multi_transport_e2e.py --binary artifacts/croc.exe --relay-only artifacts/relay-only.exe --fixture artifacts/transport-fixture.exe --drop-helper artifacts/croc-e2e.test.exe --timeout 120 --output artifacts/mixed.json
-      - name: Existing lifecycle and recovery regressions
-        run: |
-          python -B scripts/multi_e2e.py --binary artifacts/croc.exe --resume
-          python -B scripts/multi_lifecycle_e2e.py --binary artifacts/croc.exe
-          python -B scripts/multi_resume_e2e.py --binary artifacts/croc.exe --rate 4MiB/s
+      - name: Existing single and multi regressions
+        run: python -B scripts/multi_e2e.py --binary artifacts/croc.exe --resume
+      - name: Existing lifecycle regressions
+        run: python -B scripts/multi_lifecycle_e2e.py --binary artifacts/croc.exe
+      - name: Existing recovery regressions
+        run: python -B scripts/multi_resume_e2e.py --binary artifacts/croc.exe --rate 4MiB/s
       - name: Authenticated mesh foundation (no peer sharing)
         run: python -B scripts/mesh_e2e.py --binary artifacts/croc.exe --fixture artifacts/transport-fixture.exe --output artifacts/mesh.json
       - uses: actions/upload-artifact@v7

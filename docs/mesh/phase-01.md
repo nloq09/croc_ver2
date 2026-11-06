@@ -157,6 +157,12 @@ The existing `Multi transport` workflow now adds mesh core/integration races and
 real mesh E2E on Linux/Windows/macOS, plus frozen phase05 compatibility on Linux.
 Existing CI still runs full Linux Go/browser/build checks. Verify both workflow
 results for the pushed commit; YAML itself is not evidence of a green run.
+The existing staged direct-selection test now suppresses the separate standby
+timer race in its two-message fixture and bounds pipe I/O/cleanup. A slow Windows
+race runner had legitimately emitted a third standby message, leaving the old
+fixture with no reader for the selection message. Production transport timing
+is unchanged. Independent native/Python commands run as separate CI steps so
+Windows exit-code handling cannot hide an earlier command failure.
 
 ## Files, migration and remaining scope
 

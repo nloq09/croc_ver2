@@ -45,6 +45,10 @@ func stagedTestClientWithTransport(t *testing.T, provider tailcatDataTransport) 
 	t.Helper()
 	local, remote := net.Pipe()
 	control := comm.New(local)
+	// A fixture protocol mismatch must fail promptly rather than leave a test
+	// waiting forever for a reader that has consumed its expected messages.
+	_ = local.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = remote.SetDeadline(time.Now().Add(5 * time.Second))
 	client := &Client{
 		Options:                  Options{IsSender: true, Transport: TransportAuto, RelayPorts: []string{"1", "2", "3", "4"}},
 		Key:                      []byte("0123456789abcdef0123456789abcdef"),
@@ -58,6 +62,7 @@ func stagedTestClientWithTransport(t *testing.T, provider tailcatDataTransport) 
 		stagedSelectionOverride:  40 * time.Millisecond,
 	}
 	attempt := newTailcatTestAttempt(control)
+	t.Cleanup(func() { client.stop.Cancel(); client.closeTailcatBundle(); local.Close(); remote.Close() })
 	return client, comm.New(remote), attempt
 }
 
@@ -88,6 +93,11 @@ func TestStagedTransportDirectTailcatWins(t *testing.T) {
 	client, _, peer, attempt := stagedTestClient(t, func(context.Context) (*tailcatDataBundle, error) {
 		return stagedTestBundle("direct"), nil
 	})
+	// This case tests direct selection before standby. Timer races have their
+	// own cases below; a 5ms scheduler delay must not introduce a third message
+	// into this test's two-message reader on slower/race-instrumented runners.
+	client.stagedRelayDelayOverride = time.Hour
+	client.stagedSelectionOverride = time.Hour
 	defer peer.Close()
 	messages := readStagedMessages(t, peer, client.Key, 2)
 	if err := client.activateStagedTransportSender(attempt); err != nil {

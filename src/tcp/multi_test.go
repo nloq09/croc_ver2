@@ -2,6 +2,7 @@ package tcp
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -140,5 +141,109 @@ func TestMultiExpiredParentAndRegistryCapacity(t *testing.T) {
 	}
 	if response != "multi session unavailable" {
 		t.Fatalf("registry capacity: %s", response)
+	}
+}
+
+func TestMultiLifecycleSlotReuseAndReleaseReplay(t *testing.T) {
+	ctx, addr := multiTestRelay(t)
+	id := strings.Repeat("d", 64)
+	parent, err := CreateMultiLifecycle(ctx, addr, "pass", id, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	join := func() string {
+		t.Helper()
+		nonce, e := JoinMulti(ctx, addr, "pass", id)
+		if e != nil {
+			t.Fatal(e)
+		}
+		got, e := parent.Next()
+		if e != nil || got != nonce {
+			t.Fatalf("allocation: %v", e)
+		}
+		return nonce
+	}
+	a, b := join(), join()
+	if _, err := JoinMulti(ctx, addr, "pass", id); err == nil {
+		t.Fatal("concurrency limit not enforced")
+	}
+	if err := parent.Activate(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Release(a); err != nil {
+		t.Fatal(err)
+	}
+	var replacement string
+	deadline := time.Now().Add(time.Second)
+	for {
+		replacement, err = JoinMulti(ctx, addr, "pass", id)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("slot not reclaimed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if got, e := parent.Next(); e != nil || got != replacement || replacement == a {
+		t.Fatalf("replacement: %v", e)
+	}
+	// Releasing the previous token twice cannot release the new allocation.
+	_ = parent.Release(a)
+	if _, err := JoinMulti(ctx, addr, "pass", id); err == nil {
+		t.Fatal("old release revoked another child")
+	}
+	parent.Close()
+	parent.Close()
+}
+
+func TestMultiLifecycleAdmissionBudgetsAndPendingTTL(t *testing.T) {
+	now := time.Unix(1000, 0)
+	p := &multiParent{active: map[string]time.Time{"expired": now.Add(-time.Second), "live": now.Add(time.Second)}}
+	pruneMultiActive(p, now)
+	if len(p.active) != 1 {
+		t.Fatal("pending allocation not expired")
+	}
+	for _, sourceBudget := range []bool{false, true} {
+		left, right := net.Pipe()
+		c := comm.New(left)
+		s := newDefaultServer()
+		id := strings.Repeat("e", 64)
+		p := &multiParent{lifecycle: true, limit: 5, expires: time.Now().Add(time.Minute), active: map[string]time.Time{}, sources: map[string]int{}, used: MultiMaxAttempts}
+		if sourceBudget {
+			p.used = 0
+			p.sources["pipe"] = 20
+		}
+		s.multi.parents = map[string]*multiParent{id: p}
+		response := ""
+		if err := s.serveMulti(c, multiPrefix+"join/"+id+"/1", func(text string) error { response = text; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if response != "multi session attempt budget exhausted" {
+			t.Fatalf("budget: %s", response)
+		}
+		right.Close()
+		s.stop.Cancel()
+	}
+}
+
+func TestMultiLifecycleJoinStopRace(t *testing.T) {
+	ctx, addr := multiTestRelay(t)
+	for i := 0; i < 10; i++ {
+		id := fmt.Sprintf("%064x", i+1)
+		parent, err := CreateMultiLifecycle(ctx, addr, "pass", id, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { defer close(done); _, _ = JoinMulti(ctx, addr, "pass", id) }()
+		parent.Close()
+		parent.Close()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("join/stop stalled")
+		}
 	}
 }

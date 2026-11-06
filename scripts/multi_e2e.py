@@ -74,7 +74,7 @@ def main():
             for count in (2, 5, 1):
                 code = 'm1-' + secrets.token_hex(32) if count > 1 else '1234-e2e-single'
                 name = f'sender-{count}'
-                flags = ['--multi', '--max-receivers', str(count)] if count > 1 else ['--no-local', '--transport', 'relay']
+                flags = ['--multi', '--max-receivers', str(count), '--multi-until', str(count)] if count > 1 else ['--no-local', '--transport', 'relay']
                 sender = start(name, [*common, 'send', *flags, *map(str, paths)], code)
                 deadline = time.monotonic() + 15
                 while True:

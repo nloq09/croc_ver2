@@ -71,6 +71,9 @@ func NewCtx(ctx context.Context, ops Options) (*Client, error) {
 	c.stop = newStop(ctx)
 	c.stop.gui = true
 	c.stop.hash = func(fname string, algorithm string, showProgress ...bool) (hash256 []byte, err error) {
+		if ops.multiChild && ops.IsSender {
+			showProgress = []bool{false}
+		}
 		return utils.HashFileCtx(c.stop.ctx, fname, algorithm, showProgress...)
 	}
 
@@ -83,6 +86,14 @@ func NewCtx(ctx context.Context, ops Options) (*Client, error) {
 			// then wakes reads and writes that cannot select on the context.
 			notified := make(chan struct{})
 			go func() {
+				if ops.multiChild && ops.multiProgress != nil {
+					select {
+					case <-ops.multiProgress.authenticated:
+					default:
+						close(notified)
+						return
+					}
+				}
 				c.SendError()
 				close(notified)
 			}()
@@ -124,9 +135,16 @@ func (s *stop) Cancel() {
 func (c *Client) SendError() {
 	control := c.connection(0)
 	if c.Key != nil && control != nil {
+		reason := "refusing files"
+		if c.Options.multiLifecycle {
+			reason = "multi receiver failed"
+			if c.clientContext().Err() != nil {
+				reason = "multi receiver cancelled"
+			}
+		}
 		message.Send(control, c.Key, message.Message{
 			Type:    message.TypeError,
-			Message: "refusing files",
+			Message: reason,
 		})
 		time.Sleep(time.Millisecond)
 	}

@@ -211,6 +211,9 @@ func (c *Client) activateSecureChannel(attempt *transferAttemptState) (err error
 
 func (c *Client) pakeFeatures() []string {
 	features := []string{inlinePeerMetadataFeature, progressiveFileHashFeature, chunkedFileInfoFeature, stagedTransportFeature, implicitTailcatReadyFeature, bundle.Feature, bundle.NativeFeature}
+	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiLifecycle) {
+		features = append(features, multiVerificationFeature)
+	}
 	if !c.localTailcatSupported() {
 		return features
 	}

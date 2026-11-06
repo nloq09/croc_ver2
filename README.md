@@ -25,7 +25,7 @@
 
 For more information about `croc`, see [my blog post](https://schollz.com/tinker/croc6/) or read a [recent interview I did](https://console.substack.com/p/console-91).
 
-## Multi-receiver MVP (self-hosted relay)
+## Multi-receiver sessions (self-hosted relay)
 
 Share the same files with 2–5 receivers using this fork on the sender, receivers,
 and relay. Each receiver has an independent one-to-one transfer and PAKE key.
@@ -38,26 +38,41 @@ croc relay --host 0.0.0.0 --ports 9009,9010
 # Sender: prints one m1-... invitation after creating the parent session.
 croc --relay YOUR_RELAY:9009 send --multi --max-receivers 5 file.zip folder/
 
+# Or finish after three receivers have verified their downloads:
+croc --relay YOUR_RELAY:9009 send --multi --max-receivers 3 --multi-until 3 file.zip
+
 # Run on each receiver, and paste the SAME invitation when prompted.
 croc --relay YOUR_RELAY:9009
 ```
 
 Use the same `--pass` on relay, sender, and receivers if changing the default
-relay password. `--max-receivers` defaults to 5 and accepts 2–5. It is the total
-number of allocations, including failed transfers: the sender finishes when
-that many transfers settle. Until then it waits for more receivers. Ctrl+C
-closes the parent and cancels children; the parent expires after 30 minutes and
-individual child transfers have a 10 minute timeout. Restart with a new
-invitation to retry failed allocations.
+relay password. `--max-receivers` defaults to 5 and accepts 2–5 **concurrent**
+receivers. Failed, cancelled and completed transfers return their slots, so new
+receivers can join while others are transferring. The sender stays available
+until Ctrl+C or `--multi-duration` (default/max 30m), even after a receiver
+finishes. `--multi-until N` stops after N verified completions (1–20). A duration
+timeout exits with an error; Ctrl+C shuts down cleanly. Pending authentication
+times out after 20s and each child transfer after 10m. Per-parent admission is
+bounded to 100 allocations, with 20 per source address; use a new invitation
+when that budget is exhausted.
+
+Sender progress shows a short random receiver ID, state, percentage, logical
+payload bytes sent, SHA-256 verified bytes, recent payload upload speed and
+total upload. Verified bytes stay zero until the receiver hashes all files and
+sends an authenticated final receipt. TTY output updates separate receiver
+rows; redirected output uses plain lines, coalesced every 250ms. No receiver IP,
+machine ID, room nonce or transfer key appears in the default progress output.
 
 An explicit `--relay` is required. Public relay discovery, local discovery,
-strict DERP, text, QR codes, debug and quiet mode are unsupported in this MVP.
+strict DERP, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
 Older relays receive a capability probe and produce an actionable upgrade error;
 older clients must upgrade to recognize `m1-` invitations. Multi mode cannot be
 combined with `--store`; stored transfers retain their separate lifecycle.
 
-See [the phase 01 implementation report](docs/multi-receiver-phase01.md) for the
-wire protocol, limits, validation results, and reproducible E2E commands.
+Upgrade sender, receivers and relay for phase 02. See the
+[phase 02 report](docs/multi-receiver-phase2.md) for state transitions, protocol
+negotiation, cleanup and reproducible E2E commands. The
+[phase 01 report](docs/multi-receiver-phase01.md) records the original MVP.
 
 ![Example](src/install/customization.gif)
 

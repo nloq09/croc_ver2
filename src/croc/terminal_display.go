@@ -67,6 +67,10 @@ func (c *Client) newProgressBar(max int64, description string, throttle time.Dur
 
 func (c *Client) newDataUnitProgressBar(max int64, description string, throttle time.Duration, completed func()) *progressbar.ProgressBar {
 	output, colorEnabled := termui.Output(os.Stderr)
+	if c.Options.multiChild && c.Options.IsSender {
+		output = io.Discard
+		colorEnabled = false
+	}
 	return termui.NewProgress(termui.ProgressConfig{
 		Max:          max,
 		Description:  termui.ProgressDescription("", description, colorEnabled),
@@ -121,6 +125,9 @@ func (c *Client) peerToPeerDataPath() bool {
 }
 
 func (c *Client) transferDirection() string {
+	if c.Options.multiChild {
+		return "multi transfer"
+	}
 	return formatTransferDirection(
 		c.Options.IsSender,
 		c.peerToPeerDataPath(),
@@ -178,7 +185,9 @@ func (c *Client) startSendProgress() {
 		return
 	}
 	output, _ := termui.Output(os.Stderr)
-	fmt.Fprintf(output, "\nSending (%s)\n", c.transferDirection())
+	if !c.Options.multiChild {
+		fmt.Fprintf(output, "\nSending (%s)\n", c.transferDirection())
+	}
 	c.firstSend = true
 	// if there are empty files, show them as already have been transferred now
 	for i := range c.FilesToTransfer {

@@ -133,7 +133,9 @@ type Options struct {
 	NoUpdateCheck     bool
 	Transport         TransportMode `json:",omitempty"`
 	// Child senders suppress invitations and leave shared temporary sources to the parent.
-	multiChild bool
+	multiChild     bool
+	multiLifecycle bool
+	multiProgress  *receiverTracker
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -251,6 +253,7 @@ type Client struct {
 	peerPerFileCompression     bool
 	peerInlineMetadata         bool
 	peerProgressiveHash        bool
+	peerMultiVerification      bool
 	peerChunkedFileInfo        bool
 	peerStagedTransport        bool
 	peerImplicitTailcatReady   bool
@@ -327,6 +330,7 @@ type Chunk struct {
 
 // FileInfo registers the information about the file
 type FileInfo struct {
+	MultiSHA256  []byte      `json:"ms256,omitempty"`
 	Name         string      `json:"n,omitempty"`
 	FolderRemote string      `json:"fr,omitempty"`
 	FolderSource string      `json:"fs,omitempty"`
@@ -731,6 +735,9 @@ func (c *Client) waitForExternalIP() {
 }
 
 func (c *Client) canRetryTransfer(err error, attempt int) bool {
+	if c.Options.multiLifecycle {
+		return false
+	}
 	if err == nil || c.lifecycleSnapshot().Successful {
 		return false
 	}
@@ -1359,9 +1366,11 @@ func (c *Client) sendCollectFiles(filesInfo []FileInfo) (err error) {
 		}
 		totalFilesSize += fileInfo.Size
 		log.Debugf("file %d info: %+v", i, c.FilesToTransfer[i])
-		fmt.Fprintf(os.Stderr, "\r                                 ")
-		output, _ := termui.Output(os.Stderr)
-		fmt.Fprintf(output, "\rSending %d files (%s)", i, utils.ByteCountDecimal(totalFilesSize))
+		if !c.Options.multiChild {
+			fmt.Fprintf(os.Stderr, "\r                                 ")
+			output, _ := termui.Output(os.Stderr)
+			fmt.Fprintf(output, "\rSending %d files (%s)", i, utils.ByteCountDecimal(totalFilesSize))
+		}
 	}
 	log.Debugf("longestFilename: %+v", c.longestFilename)
 	fname := fmt.Sprintf("%d files", len(c.FilesToTransfer))
@@ -1380,6 +1389,9 @@ func (c *Client) sendCollectFiles(filesInfo []FileInfo) (err error) {
 		}
 	}
 
+	if c.Options.multiChild {
+		return nil
+	}
 	fmt.Fprintf(os.Stderr, "\r                                 ")
 	output, colorEnabled := termui.Output(os.Stderr)
 	if displayName != "" {
@@ -2581,6 +2593,7 @@ func (c *Client) processMessageFileInfo(m message.Message) (done bool, err error
 }
 
 func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error) {
+	c.peerMultiVerification = supportsFeature(senderInfo.Features, multiVerificationFeature)
 	if c.lifecycleSnapshot().FileInfoTransferred {
 		return true, errors.New("file metadata was already finalized")
 	}
@@ -2750,6 +2763,10 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 
 	// if no files are to be transferred, then we can end the file transfer process
 	if c.FilesToTransfer == nil {
+		receipt, verifyErr := c.verifyMultiFiles()
+		if verifyErr != nil {
+			return true, verifyErr
+		}
 		c.updateLifecycle(func(state *transferLifecycle) {
 			state.Successful = true
 			state.RecipientRequested = true
@@ -2758,7 +2775,8 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 		c.tailcat.terminal.Store(true)
 		c.markTransferStarted()
 		errStopTransfer := message.Send(c.connection(0), c.Key, message.Message{
-			Type: message.TypeFinished,
+			Type:    message.TypeFinished,
+			Message: receipt,
 		})
 		if errStopTransfer != nil {
 			err = errStopTransfer
@@ -2787,6 +2805,12 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	}
 	if m.Version != pakekey.ProtocolVersion {
 		return incompatiblePakeVersionError{got: m.Version}
+	}
+	if c.Options.multiLifecycle && c.Options.IsSender && !supportsFeature(m.Features, multiVerificationFeature) {
+		return errors.New("receiver lacks multi lifecycle verification; upgrade receiver")
+	}
+	if c.Options.multiProgress != nil {
+		c.Options.multiProgress.lifecyclePeer.Store(supportsFeature(m.Features, multiVerificationFeature))
 	}
 	c.tailcat.peerCapable = supportsFeature(m.Features, tailcatFeature)
 	c.tailcat.peerRequired = supportsFeature(m.Features, tailcatRequiredFeature)
@@ -2928,6 +2952,7 @@ func (c *Client) processMessagePakeConfirm(m message.Message, attempt *transferA
 	c.pakeKeys = pakekey.Keys{}
 	c.pakeConfirmationPending = false
 	c.markStartup("peer-pake-complete")
+	c.Options.multiProgress.transition(ReceiverWaiting, "PAKE authenticated")
 	return c.activateSecureChannel(attempt)
 }
 
@@ -3100,9 +3125,28 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 		}
 	}
 	switch m.Type {
+	case message.TypeMultiCancel:
+		if !c.Options.IsSender || !c.Options.multiLifecycle {
+			return true, errors.New("unexpected multi cancel")
+		}
+		c.Options.multiProgress.requestOutcome(ReceiverCancelled, "receiver cancelled")
+		_ = message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeMultiCancelAck})
+		return true, errors.New("receiver cancelled")
+	case message.TypeMultiCancelAck:
+		if c.Options.IsSender || !c.Options.multiLifecycle || c.Options.multiProgress == nil {
+			return true, errors.New("unexpected multi cancel acknowledgement")
+		}
+		c.Options.multiProgress.cancelAckOnce.Do(func() { close(c.Options.multiProgress.cancelAck) })
+		return false, nil
 	case message.TypeBundleRequest, message.TypeBundleOffer, message.TypeBundleReady, message.TypeBundleDone, message.TypeBundleClosed:
 		err = bundleVisibleError(c.processBundleMessage(m, attempt))
 	case message.TypeFinished:
+		if c.Options.multiLifecycle && c.Options.IsSender {
+			if m.Message != multiVerificationFeature {
+				return false, errors.New("receiver did not verify multi transfer")
+			}
+			c.Options.multiProgress.verified()
+		}
 		err = message.Send(c.connection(0), c.Key, message.Message{
 			Type: message.TypeFinished,
 		})
@@ -3129,6 +3173,13 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 	case message.TypeExternalIP:
 		done, err = c.processExternalIP(m)
 	case message.TypeError:
+		if c.Options.multiProgress != nil {
+			state, reason := ReceiverFailed, "receiver reported failure"
+			if m.Message == "multi receiver cancelled" || m.Message == "refusing files" {
+				state, reason = ReceiverCancelled, "receiver cancelled"
+			}
+			c.Options.multiProgress.requestOutcome(state, reason)
+		}
 		// c.spinner.Stop()
 		log.Trace("Peer initiates interruption of my loops and goroutines")
 		c.stop.Cancel()
@@ -3355,10 +3406,15 @@ func (c *Client) recipientInitializeFile() (err error) {
 
 func (c *Client) recipientGetFileReady(finished bool) (err error) {
 	if finished {
+		receipt, verifyErr := c.verifyMultiFiles()
+		if verifyErr != nil {
+			return verifyErr
+		}
 		// TODO: do the last finishing stuff
 		log.Debug("finished")
 		err = message.Send(c.connection(0), c.Key, message.Message{
-			Type: message.TypeFinished,
+			Type:    message.TypeFinished,
+			Message: receipt,
 		})
 		if err != nil {
 			return
@@ -3593,6 +3649,9 @@ func (c *Client) updateIfRecipientHasFileInfo() (err error) {
 
 func (c *Client) fmtPrintUpdate() {
 	c.finishedNum++
+	if c.Options.multiChild && c.Options.IsSender {
+		return
+	}
 	if display := c.progressDisplaySnapshot(); display != nil {
 		display.completeFile(c.finishedNum)
 		return
@@ -3940,6 +3999,13 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 					attempt.report(transferDisconnectError{err: err})
 				}
 				return
+			}
+			if c.Options.multiProgress != nil {
+				logical := int64(n)
+				if queue.progress != nil {
+					logical = 0
+				}
+				c.Options.multiProgress.sent(logical, int64(n))
 			}
 			if queue.progress != nil {
 				queue.progress(readingPos, n)

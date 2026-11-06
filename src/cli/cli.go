@@ -27,6 +27,7 @@ import (
 	"github.com/schollz/croc/v11/src/utils"
 	buildversion "github.com/schollz/croc/v11/src/version"
 	"github.com/schollz/pake/v3"
+	"golang.org/x/term"
 )
 
 // Version specifies the version
@@ -93,7 +94,9 @@ func newApp() *cli.App {
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
 				&cli.BoolFlag{Name: "multi", Usage: "share files with 2..5 receivers using an upgraded self-hosted relay"},
-				&cli.IntFlag{Name: "max-receivers", Value: 5, Usage: "multi session lifetime receiver budget (2..5)"},
+				&cli.IntFlag{Name: "max-receivers", Value: 5, Usage: "maximum concurrent multi receivers (2..5)"},
+				&cli.IntFlag{Name: "multi-until", Usage: "stop after this many verified multi completions (1..20); zero waits for Ctrl+C or duration"},
+				&cli.DurationFlag{Name: "multi-duration", Value: tcp.MultiTTL, Usage: "maximum multi session duration (up to 30m)"},
 				&cli.BoolFlag{Name: "zip", Usage: "zip folder before sending"},
 				&cli.StringFlag{Name: "code", Aliases: []string{"c"}, Usage: "codephrase used to connect to relay (at least 6 characters)"},
 				&cli.StringFlag{Name: "transport", Value: string(croc.TransportAuto), Usage: "sender file data transport (auto, derp, relay)"},
@@ -621,6 +624,12 @@ func send(c *cli.Context) (err error) {
 	if c.IsSet("max-receivers") && !c.Bool("multi") {
 		return errors.New("--max-receivers requires --multi")
 	}
+	if (c.IsSet("multi-until") || c.IsSet("multi-duration")) && !c.Bool("multi") {
+		return errors.New("--multi-until and --multi-duration require --multi")
+	}
+	if c.Bool("multi") && (c.Int("multi-until") < 0 || c.Int("multi-until") > 20 || c.Duration("multi-duration") <= 0 || c.Duration("multi-duration") > tcp.MultiTTL) {
+		return errors.New("multi-until must be 0..20 and multi-duration must be positive and at most 30m")
+	}
 	if c.Bool("multi") && (c.Int("max-receivers") < 2 || c.Int("max-receivers") > 5) {
 		return errors.New("--max-receivers must be between 2 and 5")
 	}
@@ -860,8 +869,23 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 	}
 
 	if c.Bool("multi") {
-		return croc.SendMulti(c.Context, crocOptions, c.Int("max-receivers"), minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
-			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d receivers, 30 minute lifetime).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), crocOptions.RelayAddress, code)
+		progressOutput, _ := termui.Output(os.Stderr)
+		renderer := &termui.MultiRenderer{Writer: progressOutput, TTY: term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"}
+		config := croc.MultiConfig{MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnEvent: func(event croc.MultiEvent) {
+			v := event.Receiver
+			if renderer.TTY {
+				if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
+					renderer.Width = width
+				}
+			}
+			if event.Kind == "ReceiverExpired" {
+				renderer.Remove(v.ReceiverID, event.TotalUploadBytes)
+				return
+			}
+			renderer.Update(termui.MultiRow{ID: v.ReceiverID, State: string(v.State), Sent: v.SentBytes, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
+		}}
+		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
+			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)
 		})
 	}
 	cr, err := croc.NewCtx(c.Context, crocOptions)

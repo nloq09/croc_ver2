@@ -56,6 +56,10 @@ func (c *Client) ensureProgressDisplay(bundle bool) *transferProgressDisplay {
 	defer c.barMu.Unlock()
 	if c.progressDisplay == nil {
 		output, colorEnabled := termui.Output(os.Stderr)
+		if c.Options.multiChild && c.Options.IsSender {
+			output = io.Discard
+			colorEnabled = false
+		}
 		c.progressDisplay = newTransferProgressDisplay(c.FilesToTransfer, len(c.EmptyFoldersToTransfer), output, colorEnabled)
 	}
 	return c.progressDisplay

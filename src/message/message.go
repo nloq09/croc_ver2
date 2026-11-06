@@ -30,6 +30,8 @@ var ErrMessageTooLarge = errors.New("message too large after decompression")
 type Type string
 
 const (
+	TypeMultiCancel      Type = "multi-cancel"
+	TypeMultiCancelAck   Type = "multi-cancel-ack"
 	TypeBundleRequest    Type = "bundle-request"
 	TypeBundleOffer      Type = "bundle-offer"
 	TypeBundleReady      Type = "bundle-ready"

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/schollz/croc/v11/src/message"
 	"github.com/schollz/croc/v11/src/tcp"
 )
 
@@ -53,7 +54,7 @@ func multiOptions(o Options) (Options, error) {
 	if o.Debug || o.Quiet {
 		return o, errors.New("multi-v1 does not support --debug or --quiet in this MVP")
 	}
-	if o.Transport == TransportDERP || o.SendingText || o.ShowQrCode {
+	if o.Transport == TransportDERP || o.SendingText || o.ShowQrCode || o.Ask {
 		return o, errors.New("multi-v1 supports regular files over relay; no text, qrcode, or derp")
 	}
 	o.DisableLocal = true
@@ -71,6 +72,24 @@ func multiOptions(o Options) (Options, error) {
 // Policy: max is a lifetime allocation budget (failed joins consume a slot).
 // Finish after all allocated transfers settle, cancellation, or the 30m TTL.
 func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInfo, total int, ready func(string)) error {
+	return sendMultiManaged(ctx, o, MultiConfig{MaxReceivers: max, legacy: true}, files, folders, total, ready)
+}
+
+// MultiConfig controls the lifecycle session. Zero CompletionTarget keeps the
+// sender available until cancellation or Duration; only verified successes count.
+type MultiConfig struct {
+	MaxReceivers, CompletionTarget                  int
+	Duration, JoinTimeout, ChildTimeout, HistoryTTL time.Duration
+	OnEvent                                         func(MultiEvent)
+	legacy                                          bool
+}
+
+func SendMultiSession(ctx context.Context, o Options, config MultiConfig, files, folders []FileInfo, total int, ready func(string)) error {
+	return sendMultiManaged(ctx, o, config, files, folders, total, ready)
+}
+
+func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files, folders []FileInfo, total int, ready func(string)) error {
+	max := config.MaxReceivers
 	if max < 2 || max > 5 {
 		return errors.New("--max-receivers must be between 2 and 5")
 	}
@@ -83,9 +102,36 @@ func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInf
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, tcp.MultiTTL)
+	if config.Duration == 0 {
+		config.Duration = tcp.MultiTTL
+	}
+	if config.JoinTimeout == 0 {
+		config.JoinTimeout = 20 * time.Second
+	}
+	if config.ChildTimeout == 0 {
+		config.ChildTimeout = 10 * time.Minute
+	}
+	if config.HistoryTTL == 0 {
+		config.HistoryTTL = time.Minute
+	}
+	if config.Duration <= 0 || config.Duration > tcp.MultiTTL || config.JoinTimeout <= 0 || config.JoinTimeout > 40*time.Second || config.ChildTimeout <= 0 || config.HistoryTTL <= 0 || config.CompletionTarget < 0 || config.CompletionTarget > 20 {
+		return errors.New("invalid multi lifecycle policy")
+	}
+	o.multiLifecycle = !config.legacy
+	if !config.legacy {
+		files, err = prepareMultiVerification(ctx, files)
+		if err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, config.Duration)
 	defer cancel()
-	parent, err := tcp.CreateMulti(ctx, o.RelayAddress, o.RelayPassword, id, max)
+	var parent *tcp.MultiControl
+	if config.legacy {
+		parent, err = tcp.CreateMulti(ctx, o.RelayAddress, o.RelayPassword, id, max)
+	} else {
+		parent, err = tcp.CreateMultiLifecycle(ctx, o.RelayAddress, o.RelayPassword, id, max)
+	}
 	if err != nil {
 		return err
 	}
@@ -101,46 +147,221 @@ func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInf
 	if ready != nil {
 		ready(o.SharedSecret)
 	}
-	results := make(chan error, max)
-	var wg sync.WaitGroup
-	defer func() { cancel(); wg.Wait() }()
-	for range max {
-		nonce, err := parent.Next()
-		if err != nil {
-			return fmt.Errorf("multi parent ended: %w", err)
-		}
-		child := o
-		child.SharedSecret = multiChildCode(o.SharedSecret, nonce)
-		child.IsSender = true
-		// Child transfer timeouts also bound abandoned or failed-PAKE allocations.
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			childCtx, stop := context.WithTimeout(ctx, 10*time.Minute)
-			defer stop()
-			client, e := NewCtx(childCtx, child)
-			if e == nil {
-				e = client.Send(cloneMultiManifest(files), cloneMultiManifest(folders), total)
+	type childResult struct {
+		nonce string
+		err   error
+	}
+	results := make(chan childResult, max)
+	type allocation struct {
+		nonce string
+		err   error
+	}
+	allocations := make(chan allocation, max)
+	readerDone := make(chan struct{})
+	var identity [16]byte
+	if _, err = rand.Read(identity[:]); err != nil {
+		return err
+	}
+	sessionID := hex.EncodeToString(identity[:])
+	go func() {
+		defer close(readerDone)
+		for {
+			nonce, e := parent.Next()
+			select {
+			case allocations <- allocation{nonce, e}:
+			case <-ctx.Done():
+				return
 			}
-			results <- e
-		}()
+			if e != nil {
+				return
+			}
+		}
+	}()
+	type childSession struct {
+		tracker *receiverTracker
+		cancel  context.CancelFunc
 	}
-	var failed int
-	for range max {
-		if <-results != nil {
-			failed++
+	active := make(map[string]childSession)
+	history := make(map[string]*receiverTracker)
+	last := make(map[string]ReceiverSnapshot)
+	lastSample := make(map[string]time.Time)
+	var retiredUpload int64
+	payloadTotal := int64(0)
+	for _, f := range files {
+		payloadTotal += f.Size
+	}
+	emit := func(kind string, t *receiverTracker) {
+		v := t.snapshot()
+		previous := last[v.ReceiverID]
+		now := time.Now()
+		if elapsed := now.Sub(lastSample[v.ReceiverID]).Seconds(); !lastSample[v.ReceiverID].IsZero() && elapsed > 0 {
+			v.BytesPerSecond = float64(v.UploadBytes-previous.UploadBytes) / elapsed
+		}
+		lastSample[v.ReceiverID] = now
+		last[v.ReceiverID] = v
+		upload := retiredUpload
+		for _, entry := range history {
+			upload += entry.snapshot().UploadBytes
+		}
+		if config.OnEvent != nil {
+			config.OnEvent(MultiEvent{kind, v, upload})
 		}
 	}
-	if failed > 0 {
-		return fmt.Errorf("multi transfer: %d of %d receivers failed", failed, max)
+	var wg sync.WaitGroup
+	stopReason := "sender stopped"
+	defer func() {
+		cancel()
+		parent.Close()
+		<-readerDone
+		wg.Wait()
+		for _, entry := range active {
+			entry.tracker.transition(ReceiverCancelled, stopReason)
+			kind := "ReceiverDisconnected"
+			if entry.tracker.snapshot().State == ReceiverFailed {
+				kind = "ReceiverFailed"
+			} else if entry.tracker.snapshot().State == ReceiverCompleted {
+				kind = "ReceiverCompleted"
+			}
+			emit(kind, entry.tracker)
+		}
+	}()
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	settled, failed, completed := 0, 0, 0
+	for {
+		select {
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				stopReason = "session duration expired"
+			}
+			return ctx.Err()
+		case a := <-allocations:
+			if a.err != nil {
+				stopReason = "parent disconnected"
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return errors.New("multi parent disconnected")
+			}
+			if len(active) >= max {
+				if !config.legacy {
+					_ = parent.Release(a.nonce)
+				}
+				continue
+			}
+			if _, err = rand.Read(identity[:]); err != nil {
+				return err
+			}
+			t := newReceiverTracker(sessionID, hex.EncodeToString(identity[:]), payloadTotal, time.Now)
+			childCtx, stop := context.WithTimeout(ctx, config.ChildTimeout)
+			active[a.nonce] = childSession{t, stop}
+			history[t.snapshot().ReceiverID] = t
+			emit("ReceiverJoined", t)
+			t.transition(ReceiverAuthenticating, "waiting for PAKE")
+			child := o
+			child.SharedSecret = multiChildCode(o.SharedSecret, a.nonce)
+			child.multiProgress = t
+			wg.Add(1)
+			go func(nonce string) {
+				defer wg.Done()
+				defer stop()
+				joinTimer := time.AfterFunc(config.JoinTimeout, func() {
+					if t.expirePending() {
+						stop()
+					}
+				})
+				defer joinTimer.Stop()
+				watchDone := make(chan struct{})
+				go func() {
+					defer close(watchDone)
+					select {
+					case <-t.authenticated:
+						joinTimer.Stop()
+						if !config.legacy {
+							_ = parent.Activate(nonce)
+						}
+					case <-childCtx.Done():
+					}
+				}()
+				client, e := NewCtx(childCtx, child)
+				if e == nil {
+					e = client.Send(cloneMultiManifest(files), cloneMultiManifest(folders), total)
+				}
+				stop()
+				<-watchDone
+				results <- childResult{nonce, e}
+			}(a.nonce)
+		case result := <-results:
+			entry, ok := active[result.nonce]
+			if !ok {
+				continue
+			}
+			entry.cancel()
+			delete(active, result.nonce)
+			if !config.legacy {
+				if e := parent.Release(result.nonce); e != nil && ctx.Err() == nil {
+					return errors.New("multi parent release failed")
+				}
+			}
+			t := entry.tracker
+			state, reason := ReceiverCompleted, "receiver verified transfer"
+			if result.err != nil {
+				state, reason = ReceiverFailed, "transfer failed"
+				if ctx.Err() != nil {
+					state, reason = ReceiverCancelled, "sender stopped"
+				} else if isTransferDisconnectError(result.err) {
+					state, reason = ReceiverDisconnected, "connection lost"
+				} else if errors.Is(result.err, context.DeadlineExceeded) {
+					reason = "transfer timed out"
+				}
+			}
+			t.transition(state, reason)
+			kind := "ReceiverCompleted"
+			if t.snapshot().State == ReceiverCompleted {
+				completed++
+			} else {
+				failed++
+				kind = "ReceiverDisconnected"
+				if t.snapshot().State == ReceiverFailed {
+					kind = "ReceiverFailed"
+				}
+			}
+			emit(kind, t)
+			settled++
+			if config.legacy && settled == max {
+				if failed > 0 {
+					return fmt.Errorf("multi transfer: %d of %d receivers failed", failed, max)
+				}
+				return nil
+			}
+			if !config.legacy && config.CompletionTarget > 0 && completed >= config.CompletionTarget {
+				stopReason = "completion target reached"
+				return nil
+			}
+		case now := <-ticker.C:
+			for key, t := range history {
+				v := t.snapshot()
+				if v.State.Terminal() && now.Sub(v.FinishedAt) > config.HistoryTTL {
+					emit("ReceiverExpired", t)
+					retiredUpload += v.UploadBytes
+					delete(history, key)
+					delete(last, key)
+					delete(lastSample, key)
+					continue
+				}
+				if previous := last[key]; !v.State.Terminal() && (v.State != previous.State || v.UploadBytes != previous.UploadBytes || v.VerifiedBytes != previous.VerifiedBytes || previous.BytesPerSecond > 0) {
+					emit("ReceiverProgress", t)
+				}
+			}
+		}
 	}
-	return nil
 }
 
 func cloneMultiManifest(files []FileInfo) []FileInfo {
 	copyFiles := append([]FileInfo(nil), files...)
 	for i := range copyFiles {
 		copyFiles[i].Hash = append([]byte(nil), copyFiles[i].Hash...)
+		copyFiles[i].MultiSHA256 = append([]byte(nil), copyFiles[i].MultiSHA256...)
 	}
 	return copyFiles
 }
@@ -162,11 +383,50 @@ func ReceiveMulti(ctx context.Context, o Options) error {
 	o.SharedSecret = multiChildCode(o.SharedSecret, nonce)
 	o.IsSender = false
 	o.Transport = TransportAuto
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	o.multiLifecycle = true
+	// Keep the transfer alive briefly after an external cancellation so that an
+	// authenticated cancel/ack can precede closing data channels. If unreachable,
+	// a 100ms bound falls back to local cancellation and normal disconnect cleanup.
+	transferCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
-	client, err := NewCtx(ctx, o)
+	tracker := newReceiverTracker("", "", 0, time.Now)
+	tracker.transition(ReceiverAuthenticating, "waiting for PAKE")
+	o.multiProgress = tracker
+	client, err := NewCtx(transferCtx, o)
 	if err != nil {
 		return err
 	}
-	return client.Receive()
+	callbackDone := make(chan struct{})
+	stopCallback := context.AfterFunc(ctx, func() {
+		defer close(callbackDone)
+		select {
+		case <-tracker.authenticated:
+			if control := client.connection(0); control != nil {
+				if !tracker.lifecyclePeer.Load() {
+					client.SendError()
+					cancel()
+					return
+				}
+				_ = control.Connection().SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+				if e := message.Send(control, client.Key, message.Message{Type: message.TypeMultiCancel}); e == nil {
+					select {
+					case <-tracker.cancelAck:
+					case <-time.After(100 * time.Millisecond):
+					}
+				}
+			}
+		default:
+		}
+		cancel()
+	})
+	defer func() {
+		if !stopCallback() {
+			<-callbackDone
+		}
+	}()
+	err = client.Receive()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }

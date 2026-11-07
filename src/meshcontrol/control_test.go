@@ -52,15 +52,17 @@ func trustedFixture(t *testing.T) *mesh.TrustedManifest {
 func relayFixture(t *testing.T) (context.Context, string, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	relayCtx, stopRelay := context.WithCancel(ctx)
 	l, e := net.Listen("tcp", "127.0.0.1:0")
 	if e != nil {
 		t.Fatal(e)
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- tcp.RunWithListener(l, "private-pass", tcp.WithCtx(ctx), tcp.WithLogLevel("error"), tcp.WithAdmissionLimits(256, 30, time.Minute))
+		done <- tcp.RunWithListener(l, "private-pass", tcp.WithCtx(relayCtx), tcp.WithLogLevel("error"), tcp.WithAdmissionLimits(256, 30, time.Minute))
 	}()
 	t.Cleanup(func() {
+		stopRelay()
 		cancel()
 		select {
 		case e := <-done:
@@ -71,7 +73,7 @@ func relayFixture(t *testing.T) (context.Context, string, context.CancelFunc) {
 			t.Error("relay did not stop")
 		}
 	})
-	return ctx, l.Addr().String(), cancel
+	return ctx, l.Addr().String(), stopRelay
 }
 func eventually(t *testing.T, description string, predicate func() bool) {
 	t.Helper()
@@ -202,6 +204,9 @@ func TestConcurrentJoinsCapacityAndRelayDrop(t *testing.T) {
 		t.Fatal("sixth peer admitted")
 	}
 	drop()
+	if ctx.Err() != nil {
+		t.Fatal("relay drop cancelled participant contexts")
+	}
 	for _, n := range peers {
 		select {
 		case <-n.Done():

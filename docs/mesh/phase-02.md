@@ -109,6 +109,10 @@ replayed offer/ciphertext, forged ID/permission/signature, cross-swarm and
 cross-link key/ciphertext confusion, direction reflection, wrong secret, version,
 oversize headers, blocked/cancelled reads, leave/rejoin, sender revocation,
 pair-ticket renewal, membership expiry, seed revoke and relay shutdown.
+Relay shutdown cancels only the relay's separate context; participant contexts
+remain live, so the test proves network-loss detection rather than cancelling
+the receivers along with the relay. Five repeated `-race` runs of this separate
+relay-drop test passed in 6.355s.
 Five repeated core race runs with `GOMAXPROCS=2` passed (68.286s); no data race
 was reported. Existing PAKE purposes and phase01 core/loopback tests also passed.
 Relevant native croc/TCP/CLI/message/Tailcat race regressions passed, as did vet

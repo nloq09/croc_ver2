@@ -88,6 +88,7 @@ func newApp() *cli.App {
    Join a shared terminal:
       CROC_SECRET=six-word-invitation croc ssh`
 	app.Commands = []*cli.Command{
+		meshControlCommand(),
 		{
 			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, multi capability and password",
 			Flags: []cli.Flag{&cli.StringFlag{Name: "ports", Usage: "comma-separated control/data ports; defaults to control port"}, &cli.DurationFlag{Name: "timeout", Value: 8 * time.Second, Usage: "overall readiness deadline (1s..30s)"}},
@@ -850,6 +851,9 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
+	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
+		return errors.New("mesh control invitation requires mesh-control; not file send")
+	}
 	if c.Bool("multi") && crocOptions.SharedSecret == "" {
 		crocOptions.SharedSecret, err = croc.GenerateMultiCode()
 		if err != nil {
@@ -1244,6 +1248,9 @@ Run croc with no argument and paste the link at the prompt, or use:
 	}
 	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
 		return receiveStored(c, crocOptions.SharedSecret)
+	}
+	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
+		return errors.New("mesh control invitation requires mesh-control; not file receive")
 	}
 	if croc.IsMultiCode(crocOptions.SharedSecret) {
 		if !c.IsSet("relay") {

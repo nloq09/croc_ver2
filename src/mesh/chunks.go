@@ -61,6 +61,11 @@ func (v *VerifiedChunkSet) Has(id ChunkID) bool {
 func (v *VerifiedChunkSet) Count() int     { v.mu.RLock(); defer v.mu.RUnlock(); return v.count }
 func (v *VerifiedChunkSet) Complete() bool { return v.Count() == v.trusted.TotalChunks() }
 
+// Identity binds permission checks to the exact authenticated source snapshot.
+func (v *VerifiedChunkSet) Identity() (SwarmID, string) {
+	return v.trusted.manifest.Swarm, v.trusted.manifest.Digest
+}
+
 func (v *VerifiedChunkSet) Accept(ctx context.Context, id ChunkID, data []byte, store ChunkStore) error {
 	if err := ctx.Err(); err != nil {
 		return err

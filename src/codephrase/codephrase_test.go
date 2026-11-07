@@ -13,6 +13,11 @@ import (
 
 type zeroReader struct{}
 
+func TestMeshControlInvitationCannotDowngradeToLegacy(t *testing.T) {
+	_, err := Parse("m2-" + strings.Repeat("a", 64))
+	require.ErrorContains(t, err, "requires mesh-control")
+}
+
 func (zeroReader) Read(buffer []byte) (int, error) {
 	clear(buffer)
 	return len(buffer), nil

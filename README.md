@@ -188,6 +188,24 @@ regular files, zero-byte files and short final chunks are supported. See the
 [architecture/threat model](docs/mesh/architecture.md) and
 [phase report, API and reproducible tests](docs/mesh/phase-01.md).
 
+### Experimental mesh control plane (phase 02)
+
+```sh
+croc --relay YOUR_RELAY:9009 mesh-control --listen dataset.bin --max-peers 3 --duration 90s
+# In three peer terminals, export CROC_SECRET with the displayed m2- invitation:
+croc --relay YOUR_RELAY:9009 mesh-control --expect-peers 2 --duration 20s
+```
+
+This separate relay-only command implements sender-authorized discovery,
+short-lived signed admission and independent PAKE-confirmed peer links carrying
+authenticated heartbeat/metadata. It sends no file content. Optional `--seed`
+records consent; `--stop-seed-after 5s` revokes it while keeping membership.
+Actual chunk-serving permission additionally requires phase01 verified chunks
+from the exact manifest; no receiver-to-receiver file serving exists yet.
+It does not change `send --mesh` or accept `m1-` invitations. See the
+[working CLI, APIs and test report](docs/mesh/phase-02.md) and
+[control protocol, security and bounds](docs/mesh/control-plane.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

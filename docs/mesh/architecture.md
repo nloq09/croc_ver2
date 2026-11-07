@@ -8,6 +8,9 @@ Multi-receiver phases01–05 already exist at the audited base
 feature in that checkout. Native resume, bundles, selective chunk ranges and
 Tailcat transport are existing mechanisms, not a mesh protocol.
 
+Phase02 adds a separate [authenticated control plane](control-plane.md) through
+`mesh-control`. It does not change the file-distribution behavior described here.
+
 ## Components and trust boundaries
 
 ```mermaid

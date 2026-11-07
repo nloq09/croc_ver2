@@ -1,0 +1,310 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "peers": 3,
+  "confirmed_pair_links": 3,
+  "peer_samples": [
+    [
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 0,
+        "metadata": 2,
+        "seed": true,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 2,
+        "metadata": 2,
+        "seed": true,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 4,
+        "metadata": 2,
+        "seed": true,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 6,
+        "metadata": 2,
+        "seed": true,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 8,
+        "metadata": 2,
+        "seed": true,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 8,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 10,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 12,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 14,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 16,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 18,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 1,
+        "pings": 20,
+        "metadata": 4,
+        "seed": false,
+        "failures": 0
+      }
+    ],
+    [
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 0,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 2,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 4,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 6,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 8,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 10,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 12,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 14,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 16,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 18,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 20,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 1,
+        "links": 1,
+        "pings": 21,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      }
+    ],
+    [
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 0,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 2,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 4,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 6,
+        "metadata": 2,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 8,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 10,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 12,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 14,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 16,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 18,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 2,
+        "links": 2,
+        "pings": 20,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      },
+      {
+        "peers": 0,
+        "links": 0,
+        "pings": 21,
+        "metadata": 3,
+        "seed": false,
+        "failures": 0
+      }
+    ]
+  ],
+  "sender_authority": true,
+  "wrong_invitation_rejected": true,
+  "seed_revoked_membership_retained": true,
+  "file_bytes_exchanged_between_peers": 0,
+  "receiver_files_created": 0,
+  "fixture_sha256": "f641918c9e1df502725e2d271fc5af091bca540d58bf4094c424dc222e3cb551",
+  "fixture_hash_is_not_transfer_proof": true,
+  "binary_sha256": "290e5f8d9e8fa53e49e63c8d9849a1a71b65d4ac4ec5a6e169912be2b8288340",
+  "wall_seconds": 14.316052700043656
+}

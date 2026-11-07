@@ -19,9 +19,11 @@ const (
 	// SaltSize is the required peer key-schedule salt size.
 	SaltSize = 32
 
-	PurposeTransfer   = "peer-transfer"
-	PurposeLocalProbe = "local-ip-probe"
-	PurposeSSH        = "peer-ssh"
+	PurposeTransfer      = "peer-transfer"
+	PurposeLocalProbe    = "local-ip-probe"
+	PurposeSSH           = "peer-ssh"
+	PurposeMeshAdmission = "mesh-admission-v1"
+	PurposeMeshPair      = "mesh-pair-v1"
 
 	identityDomain   = "croc/spake2/participant/v2"
 	transcriptDomain = "croc/spake2/channel/v2"
@@ -47,9 +49,10 @@ type Keys struct {
 }
 
 // Identities returns the ordered, implicit participant identities for a croc
-// PAKE exchange. Party A is always the receiver and party B is the sender.
+// PAKE exchange. For transfers, A is the receiver and B is the sender. Mesh
+// admission uses joining peer/authority; mesh pairs use signed ticket A/B order.
 func Identities(purpose, room string) (idA, idB []byte, err error) {
-	if purpose != PurposeTransfer && purpose != PurposeLocalProbe && purpose != PurposeSSH {
+	if purpose != PurposeTransfer && purpose != PurposeLocalProbe && purpose != PurposeSSH && purpose != PurposeMeshAdmission && purpose != PurposeMeshPair {
 		return nil, nil, fmt.Errorf("unsupported PAKE purpose %q", purpose)
 	}
 	if room == "" {

@@ -1,0 +1,109 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "binary_sha256": "e0d4f39c6fc86ceba3e7720058aed2217aa1ee0651424a5d82a286ac5e9af0b9",
+  "metric": "verified uncompressed file payload bytes; excludes wire overhead",
+  "cases": [
+    {
+      "case": "churn_resume",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 21.975792400015052,
+      "before_crash": {
+        "bytes_from_sender": 0,
+        "bytes_from_peers": 851968,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 851968,
+        "verified_chunks": 26,
+        "recovered_bytes": 0,
+        "Requests": 29,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 3,
+          "PeakOutstanding": 4,
+          "Timeouts": 0,
+          "Reassignments": 0,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 26,
+          "ResponseMicros": 2549783
+        }
+      },
+      "final": {
+        "bytes_from_sender": 1310701,
+        "bytes_from_peers": 1146880,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 2457581,
+        "verified_chunks": 100,
+        "recovered_bytes": 819200,
+        "Requests": 78,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 0,
+          "PeakOutstanding": 4,
+          "Timeouts": 0,
+          "Reassignments": 3,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 75,
+          "ResponseMicros": 4682297
+        }
+      },
+      "B_left_at_verified_chunks": 44,
+      "D_left_at_verified_chunks": 60,
+      "corrupted_partial_revalidated": true
+    },
+    {
+      "case": "source_offline",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 12.621273999975529,
+      "source_left_at_verified_chunks": 10,
+      "final": {
+        "bytes_from_sender": 0,
+        "bytes_from_peers": 3276781,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 3276781,
+        "verified_chunks": 100,
+        "recovered_bytes": 0,
+        "Requests": 100,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 0,
+          "PeakOutstanding": 2,
+          "Timeouts": 0,
+          "Reassignments": 0,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 100,
+          "ResponseMicros": 11040782
+        }
+      }
+    },
+    {
+      "case": "insufficient",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 2.753074700012803,
+      "expected_error": "insufficient availability",
+      "published": false
+    }
+  ]
+}

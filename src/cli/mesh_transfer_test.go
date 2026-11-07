@@ -13,7 +13,7 @@ func TestMeshTransferFlagValidation(t *testing.T) {
 		want string
 	}{
 		{[]string{"mesh-transfer"}, "explicit self-hosted"},
-		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--max-peers", "6"}, "invalid mesh-transfer limits"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--max-peers", "11"}, "invalid mesh-transfer limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--duration", "0s"}, "invalid mesh-transfer limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--stop-seed-after", "1s"}, "requires --seed"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--listen", "file", "--seed"}, "sender cannot"},

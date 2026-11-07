@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"strings"
 	"sync"
 
 	"github.com/schollz/croc/v11/src/mesh"
@@ -17,16 +18,18 @@ import (
 // Store never writes the final destination before all chunks and full SHA256
 // pass. Native receivefs supplies containment and atomic no-replace publication.
 type Store struct {
-	mu        sync.RWMutex
-	trusted   *mesh.TrustedManifest
-	entry     mesh.File
-	verified  *mesh.VerifiedChunkSet
-	file      *os.File
-	root      *receivefs.Root
-	staged    string
-	published bool
-	source    bool
-	bad       []bool
+	mu          sync.RWMutex
+	trusted     *mesh.TrustedManifest
+	entry       mesh.File
+	verified    *mesh.VerifiedChunkSet
+	file        *os.File
+	root        *receivefs.Root
+	staged      string
+	published   bool
+	source      bool
+	bad         []bool
+	persistence *persistence
+	recovered   int64
 }
 
 func validateManifest(t *mesh.TrustedManifest) (mesh.Manifest, error) {
@@ -36,6 +39,12 @@ func validateManifest(t *mesh.TrustedManifest) (mesh.Manifest, error) {
 	m := t.Snapshot()
 	if len(m.Files) != 1 || len(m.Directories) != 0 || m.Files[0].ChunkCount > MaxChunks {
 		return m, ErrStore
+	}
+	for component := range strings.SplitSeq(m.Files[0].Path, "/") {
+		key := receivefs.CollisionKey(component)
+		if key == ".croc-mesh-resume" || strings.HasPrefix(key, ".croc-mesh-part-") {
+			return m, ErrStore
+		}
 	}
 	return m, nil
 }
@@ -129,7 +138,10 @@ func (s *Store) Accept(ctx context.Context, index int, data []byte) error {
 	if s.source || s.file == nil {
 		return ErrStore
 	}
-	return s.verified.Accept(ctx, mesh.ChunkID{File: s.entry.ID, Index: index}, data, fileSink{s.file})
+	if err := s.verified.Accept(ctx, mesh.ChunkID{File: s.entry.ID, Index: index}, data, fileSink{s.file}); err != nil {
+		return err
+	}
+	return s.flushLocked(false)
 }
 func (s *Store) Read(ctx context.Context, index int) ([]byte, error) {
 	s.mu.Lock()
@@ -190,23 +202,36 @@ func (s *Store) Finalize(ctx context.Context) error {
 	}
 	s.staged = ""
 	s.published = true
+	if s.persistence != nil {
+		if err := s.root.Remove(s.persistence.name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		clear(s.persistence.key[:])
+		s.persistence = nil
+	}
 	return nil
 }
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var result error
+	if s.persistence != nil && s.file != nil {
+		result = s.flushLocked(true)
+	}
 	if s.file != nil {
-		result = s.file.Close()
+		result = errors.Join(result, s.file.Close())
 		s.file = nil
 	}
 	if s.root != nil {
-		if s.staged != "" {
+		if s.staged != "" && s.persistence == nil {
 			result = errors.Join(result, s.root.Remove(s.staged))
 			s.staged = ""
 		}
 		result = errors.Join(result, s.root.Close())
 		s.root = nil
+	}
+	if s.persistence != nil {
+		clear(s.persistence.key[:])
 	}
 	return result
 }

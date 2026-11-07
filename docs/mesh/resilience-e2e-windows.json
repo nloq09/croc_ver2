@@ -1,0 +1,142 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "binary_sha256": "d2efb0a03e28c8b4f2e66eb0b2944ce691b9880c156580ba12aeab881eb801fd",
+  "metric": "verified uncompressed file payload bytes; excludes wire overhead",
+  "cases": [
+    {
+      "case": "churn_resume",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 17.882161100045778,
+      "before_crash": {
+        "bytes_from_sender": 0,
+        "bytes_from_peers": 786432,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 786432,
+        "verified_chunks": 24,
+        "recovered_bytes": 0,
+        "Requests": 28,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 4,
+          "PeakOutstanding": 4,
+          "Timeouts": 0,
+          "Reassignments": 0,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 24,
+          "ResponseMicros": 2133002
+        }
+      },
+      "final": {
+        "bytes_from_sender": 1212397,
+        "bytes_from_peers": 1245184,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 2457581,
+        "verified_chunks": 100,
+        "recovered_bytes": 819200,
+        "Requests": 79,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 0,
+          "PeakOutstanding": 4,
+          "Timeouts": 0,
+          "Reassignments": 4,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 75,
+          "ResponseMicros": 3843679
+        }
+      },
+      "B_left_at_verified_chunks": 43,
+      "D_left_at_verified_chunks": 62,
+      "corrupted_partial_revalidated": true
+    },
+    {
+      "case": "source_offline",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 9.976307099976111,
+      "source_left_at_verified_chunks": 9,
+      "final": {
+        "bytes_from_sender": 0,
+        "bytes_from_peers": 3276781,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 3276781,
+        "verified_chunks": 100,
+        "recovered_bytes": 0,
+        "Requests": 100,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 0,
+          "PeakOutstanding": 2,
+          "Timeouts": 0,
+          "Reassignments": 0,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 100,
+          "ResponseMicros": 11023975
+        }
+      }
+    },
+    {
+      "case": "insufficient",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 2.494264100037981,
+      "expected_error": "insufficient availability",
+      "published": false
+    },
+    {
+      "case": "previous_phase03",
+      "file_bytes": 3276781,
+      "chunks": 100,
+      "sha256": "bda0037425631059228f0808ce9153d55b35fd2d08ba1a7482264ecc749d4fa2",
+      "wall_seconds": 4.911215600033756,
+      "final": {
+        "bytes_from_sender": 0,
+        "bytes_from_peers": 3276781,
+        "payload_bytes_sent": 0,
+        "data_payload_received": 3276781,
+        "verified_chunks": 100,
+        "recovered_bytes": 0,
+        "Requests": 100,
+        "ACKs": 0,
+        "Cancels": 0,
+        "CorruptChunks": 0,
+        "LateData": 0,
+        "NotFound": 0,
+        "scheduler": {
+          "Outstanding": 0,
+          "PeakOutstanding": 2,
+          "Timeouts": 0,
+          "Reassignments": 0,
+          "Duplicates": 0,
+          "StaleAvailability": 0,
+          "CircuitBreaks": 0,
+          "ResponseSamples": 100,
+          "ResponseMicros": 287330
+        }
+      },
+      "previous_binary_sha256": "12b3c732d8503b1d31f73bae6e241b85fbcc9267c73d053c9b2e42f6c4fc9f53"
+    }
+  ]
+}

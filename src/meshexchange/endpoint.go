@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -16,6 +17,11 @@ type Config struct {
 	Inflight                  int
 	RequestTimeout, PeerGrace time.Duration
 	Endgame                   bool
+	// ResumeSecret is opt-in high-entropy invitation material, never persisted.
+	ResumeSecret string
+	// Upload reuses an external shared budget. finish must run after actual Send.
+	Upload        func(context.Context, string, int) (finish func(int64), err error)
+	ReleaseUpload func(string)
 }
 
 func (c Config) defaults() Config {
@@ -34,11 +40,13 @@ type Stats struct {
 	PayloadBytesSent                                           int64 `json:"payload_bytes_sent"`
 	DataPayloadReceived                                        int64 `json:"data_payload_received"`
 	VerifiedChunks                                             int   `json:"verified_chunks"`
+	RecoveredBytes                                             int64 `json:"recovered_bytes"`
 	Requests, ACKs, Cancels, CorruptChunks, LateData, NotFound int
 	Scheduler                                                  SchedulerStats `json:"scheduler"`
 }
 type endpointLink struct {
 	id        string
+	budgetID  string
 	transport meshcontrol.ChunkLink
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -55,23 +63,25 @@ type serveTask struct {
 // Endpoint is one source or receiver; mutable clients, stores and schedulers are
 // never shared between different receivers. Only immutable manifests are shared.
 type Endpoint struct {
-	mu          sync.Mutex
-	ctx         context.Context
-	cancel      context.CancelFunc
-	config      Config
-	source      bool
-	destination string
-	envelope    []byte
-	manifest    mesh.Manifest
-	store       *Store
-	scheduler   *ChunkScheduler
-	ready, done chan struct{}
-	finishOnce  sync.Once
-	err         error
-	links       map[string]*endpointLink
-	stats       Stats
-	wg          sync.WaitGroup
-	closed      bool
+	mu            sync.Mutex
+	ctx           context.Context
+	cancel        context.CancelFunc
+	config        Config
+	source        bool
+	destination   string
+	envelope      []byte
+	manifest      mesh.Manifest
+	store         *Store
+	scheduler     *ChunkScheduler
+	ready, done   chan struct{}
+	finishOnce    sync.Once
+	err           error
+	links         map[string]*endpointLink
+	stats         Stats
+	wg            sync.WaitGroup
+	closed        bool
+	sourceOffline time.Time
+	linkSequence  uint64
 	// Fault injection is private to tests; no production flag can corrupt DATA.
 	beforeData func(context.Context, *Frame) error
 }
@@ -136,6 +146,7 @@ func (e *Endpoint) Snapshot() Stats {
 	s := e.stats
 	if e.store != nil {
 		s.VerifiedChunks = e.store.verified.Count()
+		s.RecoveredBytes = e.store.recovered
 	}
 	if e.scheduler != nil {
 		s.Scheduler = e.scheduler.Snapshot()
@@ -216,7 +227,12 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 	if err != nil {
 		return err
 	}
-	store, err := newReceiveStore(trusted, e.destination)
+	var store *Store
+	if e.config.ResumeSecret != "" {
+		store, err = newPersistentStore(ctx, trusted, e.destination, e.config.ResumeSecret)
+	} else {
+		store, err = newReceiveStore(trusted, e.destination)
+	}
 	if err != nil {
 		return err
 	}
@@ -234,6 +250,11 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 	e.store = store
 	e.manifest = trusted.Snapshot()
 	e.scheduler = scheduler
+	if err = scheduler.Restore(store.verified, store.entry.ID); err != nil {
+		e.mu.Unlock()
+		store.Close()
+		return err
+	}
 	close(e.ready)
 	e.mu.Unlock()
 	return nil
@@ -307,6 +328,14 @@ func (e *Endpoint) loop() {
 				e.complete(nil)
 				continue
 			}
+			e.mu.Lock()
+			offline := e.sourceOffline
+			e.mu.Unlock()
+			if !offline.IsZero() && now.Sub(offline) >= 2*time.Second && !e.scheduler.Available(now) {
+				e.complete(ErrInsufficientAvailability)
+				e.cancel()
+				return
+			}
 			for _, r := range e.scheduler.Expire(now) {
 				if l := e.lookup(r.Peer); l != nil {
 					e.queue(l, e.frame("CANCEL", r.Index, r.ID))
@@ -343,13 +372,15 @@ func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) 
 	stop := context.AfterFunc(e.ctx, cancel)
 	defer stop()
 	defer cancel()
-	l := &endpointLink{id: transport.Remote.ID, transport: transport, ctx: ctx, cancel: cancel, out: make(chan Frame, 8), jobs: make(chan Frame, 2), serving: map[uint64]serveTask{}}
+	l := &endpointLink{id: transport.Remote.ID, transport: transport, ctx: ctx, cancel: cancel, out: make(chan Frame, 8), jobs: make(chan Frame, 4), serving: map[uint64]serveTask{}}
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
 		return context.Canceled
 	}
 	e.wg.Add(1)
+	e.linkSequence++
+	l.budgetID = fmt.Sprintf("%s/%d", l.id, e.linkSequence)
 	if old := e.links[l.id]; old != nil {
 		old.cancel()
 		e.scheduler.RemovePeer(l.id)
@@ -371,6 +402,9 @@ func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) 
 		e.mu.Unlock()
 	}()
 	var workers sync.WaitGroup
+	if e.config.ReleaseUpload != nil {
+		defer e.config.ReleaseUpload(l.budgetID)
+	}
 	workers.Go(func() { e.writer(l) })
 	for range 2 {
 		workers.Go(func() { e.serve(l) })
@@ -428,7 +462,7 @@ func (e *Endpoint) writer(l *endpointLink) {
 			}
 			l.mu.Unlock()
 			bitmap := e.store.Bitmap(l.transport.CanSeed())
-			if !bytes.Equal(bitmap, last) {
+			if !bytes.Equal(bitmap, last) || time.Since(lastPing) >= time.Second {
 				m := e.frame("BITFIELD", 0, 0)
 				m.Bitmap = bitmap
 				if e.send(l, m) != nil {
@@ -450,7 +484,22 @@ func (e *Endpoint) send(l *endpointLink, m Frame) error {
 	if err != nil {
 		return err
 	}
-	if err = l.transport.Send(raw); err != nil {
+	var finish func(int64)
+	if m.Kind == "DATA" && e.config.Upload != nil {
+		finish, err = e.config.Upload(l.ctx, l.budgetID, len(m.Data))
+		if err != nil {
+			return err
+		}
+	}
+	err = l.transport.Send(raw)
+	if finish != nil {
+		if err == nil {
+			finish(int64(len(m.Data)))
+		} else {
+			finish(0)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	if m.Kind == "DATA" {
@@ -520,7 +569,7 @@ func (e *Endpoint) handle(l *endpointLink, m Frame) error {
 			return nil
 		}
 		l.mu.Lock()
-		if _, exists := l.serving[m.Request]; exists || len(l.serving) >= 2 {
+		if _, exists := l.serving[m.Request]; exists || len(l.serving) >= 4 {
 			l.mu.Unlock()
 			e.queue(l, e.frame("REJECT", m.Index, m.Request))
 			return nil
@@ -617,7 +666,7 @@ func (e *Endpoint) handle(l *endpointLink, m Frame) error {
 			e.mu.Unlock()
 			e.queue(l, e.frame("REJECT", m.Index, m.Request))
 			e.scheduler.Ban(l.id)
-			return nil
+			return mesh.ErrChunk
 		}
 		if err == nil {
 			e.announce(m.Index)

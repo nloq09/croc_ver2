@@ -111,12 +111,12 @@ func TestSchedulerRetryBudgetAndNoUnboundedPeerRegistry(t *testing.T) {
 	if _, e := s.Pick(now); e != ErrExhausted {
 		t.Fatal("unbounded retry", e)
 	}
-	for _, id := range []string{"a", "b", "c", "d"} {
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
 		if e := s.AddPeer(id, false); e != nil {
 			t.Fatal(e)
 		}
 	}
-	if s.AddPeer("sixth", false) == nil {
+	if s.AddPeer("eleventh", false) == nil {
 		t.Fatal("unbounded peers")
 	}
 }

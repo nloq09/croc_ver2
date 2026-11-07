@@ -186,6 +186,12 @@ func (l *uploadLane) acquire(ctx context.Context, n int) (*uploadPermit, error) 
 // finish must run after the actual write, without any scheduler lock held over
 // disk/encryption/network I/O. Failed unused permits refund their tokens.
 func (p *uploadPermit) finish(payload, framed int64) {
+	p.finishWrite(payload, framed, framed != 0)
+}
+
+// finishWrite also supports adapters whose encrypted transport does not expose
+// a framed byte count. A successful payload still spends the native rate tokens.
+func (p *uploadPermit) finishWrite(payload, framed int64, wrote bool) {
 	if p == nil {
 		return
 	}
@@ -198,7 +204,7 @@ func (p *uploadPermit) finish(payload, framed int64) {
 		s.inflightBytes -= int64(p.bytes)
 		s.payloadBytes += max(int64(0), payload)
 		s.dataFrameBytes += max(int64(0), framed)
-		if framed == 0 {
+		if !wrote {
 			s.tokens = min(float64(uploadBurst), s.tokens+float64(p.bytes))
 			l.tokens = min(float64(uploadBurst), l.tokens+float64(p.bytes))
 		}

@@ -32,6 +32,7 @@ var ErrAuth = errors.New("mesh authentication rejected")
 var ErrProtocol = errors.New("invalid mesh control message")
 var ErrAdmission = errors.New("mesh admission rejected")
 var ErrCapacity = errors.New("mesh control capacity reached")
+var ErrRevoked = errors.New("mesh membership revoked by sender")
 var ErrCapability = errors.New("mesh-chunks-v1 requires upgraded mesh-transfer endpoints and an m3 invitation")
 
 func decode(b []byte, value any) error {

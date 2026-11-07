@@ -30,8 +30,8 @@ type peerLink struct {
 	connected bool
 }
 
-// Node is a control-plane participant. It has no chunk/file send API. Seed is
-// an explicitly granted future permission, not a claim that data was received.
+// Node owns membership and pair tickets, delegating negotiated file traffic to
+// its ChunkHandler. Seed permission alone never proves possession of bytes.
 type Node struct {
 	mu             sync.Mutex
 	options        Options
@@ -50,12 +50,19 @@ type Node struct {
 	seedRevoked    bool
 	wg             sync.WaitGroup
 	dataIn         chan json.RawMessage
+	sourceCtx      context.Context
+	sourceCancel   context.CancelFunc
+	sourceOnce     sync.Once
+	err            error
 }
 
 func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	cfg, e := o.Config.defaults()
 	if e != nil || o.Relay == "" {
 		return nil, ErrProtocol
+	}
+	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
+		return nil, ErrCapability
 	}
 	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
 		return nil, ErrCapability
@@ -122,8 +129,10 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		return fail()
 	}
 	n := &Node{options: o, config: cfg, ctx: ctx, cancel: cancel, session: s, public: append([]byte(nil), welcome.PublicKey...), swarm: g.Swarm, manifestDigest: g.Digest, self: g.Peer, peers: map[string]Peer{}, links: map[string]*peerLink{}, seen: map[string]bool{}}
+	n.sourceCtx, n.sourceCancel = context.WithCancel(ctx)
 	if o.Chunks != nil {
 		if e = o.Chunks.Bootstrap(ctx, s, false, g.Swarm, g.Digest); e != nil {
+			stage = "sender manifest or local checkpoint rejected"
 			return fail()
 		}
 		swarm, hash := o.Chunks.Identity()
@@ -137,10 +146,19 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	n.wg.Add(2)
 	go n.readControl()
 	go n.heartbeat()
+	n.wg.Go(func() {
+		timer := time.NewTimer(time.Until(time.UnixMilli(g.Peer.Expires)))
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+			n.cancel()
+		}
+	})
 	if o.Chunks != nil {
 		n.wg.Go(func() {
-			defer n.cancel()
-			_ = o.Chunks.Run(ctx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
+			defer n.sourceLost()
+			_ = o.Chunks.Run(n.sourceCtx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
 				return n.send(Control{Kind: "CHUNK", Capability: ChunkFeature, Payload: b})
 			}, Receive: n.dataIn, CanSeed: n.seedAllowed})
 		})
@@ -148,14 +166,28 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	return n, nil
 }
 func (n *Node) Done() <-chan struct{} { return n.ctx.Done() }
-func (n *Node) Close()                { n.cancel(); n.session.Close(); n.wg.Wait() }
-func (n *Node) Leave()                { _ = n.send(Control{Kind: "PEER_LEAVE"}); n.Close() }
+func (n *Node) Err() error            { n.mu.Lock(); defer n.mu.Unlock(); return n.err }
+func (n *Node) sourceLost() {
+	n.sourceOnce.Do(func() {
+		n.sourceCancel()
+		n.session.Close()
+		if !n.options.ContinuePeers {
+			n.cancel()
+			return
+		}
+		if h, ok := n.options.Chunks.(interface{ SourceOffline() }); ok {
+			h.SourceOffline()
+		}
+	})
+}
+func (n *Node) Close() { n.cancel(); n.session.Close(); n.wg.Wait() }
+func (n *Node) Leave() { _ = n.send(Control{Kind: "PEER_LEAVE"}); n.Close() }
 func (n *Node) Snapshot() Stats {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	s := n.stats
 	s.Peers = len(n.peers)
-	s.Seed = n.self.Seed && !n.seedRevoked
+	s.Seed = n.self.Seed && !n.seedRevoked && n.ctx.Err() == nil
 	for _, l := range n.links {
 		if l.connected && l.ctx.Err() == nil {
 			s.ConnectedLinks++
@@ -170,10 +202,10 @@ func (n *Node) seedAllowed() bool {
 	return n.self.Seed && !n.seedRevoked && n.ctx.Err() == nil
 }
 
-// CanSeedChunk is a permission gate for a future data plane. Consent or a peer
+// CanSeedChunk is a permission gate for the data plane. Consent or a peer
 // have-map alone is insufficient: the chunk must already pass phase01 SHA256
-// verification against this exact sender-bound swarm/manifest. There is no file
-// serving API in this phase; future serving must also verify the bytes read.
+// verification against this exact sender-bound swarm/manifest. Chunk handlers
+// must additionally rehash the bytes actually read before serving them.
 func (n *Node) CanSeedChunk(verified *mesh.VerifiedChunkSet, id mesh.ChunkID) bool {
 	n.mu.Lock()
 	allowed := n.self.Seed && !n.seedRevoked && n.ctx.Err() == nil
@@ -212,12 +244,12 @@ func (n *Node) RevokeSeed() error {
 }
 func (n *Node) heartbeat() {
 	defer n.wg.Done()
-	defer n.cancel()
+	defer n.sourceLost()
 	ticker := time.NewTicker(n.config.Heartbeat)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-n.ctx.Done():
+		case <-n.sourceCtx.Done():
 			return
 		case <-ticker.C:
 			if n.send(Control{Kind: "PING"}) != nil {
@@ -228,13 +260,21 @@ func (n *Node) heartbeat() {
 }
 func (n *Node) readControl() {
 	defer n.wg.Done()
-	defer n.cancel()
+	defer n.sourceLost()
 	for {
 		var m Control
 		if n.session.Receive(&m, time.Now().Add(n.config.IdleTimeout)) != nil || m.Version != Version || m.Swarm != n.swarm || m.PeerID != n.self.ID || m.Expires <= time.Now().UnixMilli() {
 			return
 		}
 		switch m.Kind {
+		case "SESSION_REVOKE":
+			// An authenticated explicit revocation always ends membership, even
+			// when transient source loss would permit existing peer leases.
+			n.mu.Lock()
+			n.err = ErrRevoked
+			n.mu.Unlock()
+			n.cancel()
+			return
 		case "CHUNK":
 			if n.options.Chunks == nil || m.Capability != ChunkFeature || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
 				return
@@ -417,7 +457,7 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 	n.mu.Lock()
 	link.connected = true
 	n.mu.Unlock()
-	if n.send(Control{Kind: "PEER_ACCEPT", LinkID: t.Session}) != nil {
+	if n.sourceCtx.Err() == nil && n.send(Control{Kind: "PEER_ACCEPT", LinkID: t.Session}) != nil && !n.options.ContinuePeers {
 		return
 	}
 	if n.options.Chunks != nil {

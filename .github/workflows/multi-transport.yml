@@ -43,6 +43,8 @@ jobs:
         run: python -B scripts/mesh_control_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-control.json
       - name: Live peer chunk exchange and measured sender baseline
         run: python -B scripts/mesh_exchange_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-exchange.json
+      - name: Mesh churn crash resume and conditional source loss
+        run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-resilience.json
       - name: Five mixed receivers and real data-plane failure
         run: python -B scripts/multi_transport_e2e.py --binary artifacts/croc.exe --relay-only artifacts/relay-only.exe --fixture artifacts/transport-fixture.exe --drop-helper artifacts/croc-e2e.test.exe --timeout 120 --output artifacts/mixed.json
       - name: Existing single and multi regressions
@@ -75,7 +77,7 @@ jobs:
           python-version: '3.14'
       - name: Build actual historical client and candidate
         run: |
-          mkdir -p artifacts/old artifacts/previous artifacts/pre-mesh
+          mkdir -p artifacts/old artifacts/previous artifacts/pre-mesh artifacts/mesh-phase03
           git archive ebcdc31b413991e4892260b9f43697eb1797f7ca | tar -x -C artifacts/old
           go build -o artifacts/croc .
           (cd artifacts/old && go build -o ../frozen .)
@@ -83,10 +85,14 @@ jobs:
           (cd artifacts/previous && go build -o ../phase04 .)
           git archive 2db89ffadd836df92f88dc5e884fb8cc29723bc5 | tar -x -C artifacts/pre-mesh
           (cd artifacts/pre-mesh && go build -o ../phase05 .)
+          git archive 6d02689856ab3a6d6eef0e4365d62788727a9cfe | tar -x -C artifacts/mesh-phase03
+          (cd artifacts/mesh-phase03 && go build -o ../mesh03 .)
       - name: Compatibility and real relay stop/restart
         run: python -B scripts/multi_ops_e2e.py --binary artifacts/croc --old artifacts/frozen --previous artifacts/phase04 --output artifacts/ops.json
       - name: Mesh foundation and actual pre-mesh capability rejection
         run: python -B scripts/mesh_e2e.py --binary artifacts/croc --previous artifacts/phase05 --output artifacts/mesh-compat.json
+      - name: Historical phase03 seeder and current receiver interop
+        run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc --previous artifacts/mesh03 --interop-only --output artifacts/mesh-interop.json
       - name: Validate existing container and secret-file deployment
         run: |
           sh -n croc-entrypoint.sh

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/schollz/croc/v11/internal/cli"
+	"github.com/schollz/croc/v11/src/croc"
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/meshexchange"
@@ -23,7 +24,11 @@ func meshTransferCommand() *cli.Command {
 		&cli.StringFlag{Name: "listen", Usage: "sender: share one regular file (at most32MiB)"},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "receiver destination directory; existing files are never replaced"},
 		&cli.BoolFlag{Name: "seed", Usage: "allow serving verified chunks while this process remains active"},
-		&cli.IntFlag{Name: "max-peers", Value: 5, Usage: "maximum receivers, 1..5"},
+		&cli.IntFlag{Name: "max-peers", Value: 5, Usage: "maximum receivers, 1..10; set on every endpoint"},
+		&cli.BoolFlag{Name: "resume", Usage: "keep encrypted checkpoint and rehash partial chunks after fresh admission"},
+		&cli.BoolFlag{Name: "continue-peers", Usage: "receiver: continue on existing authorized peer links until their signed tickets expire if source disconnects"},
+		&cli.StringFlag{Name: "max-upload-rate", Value: "1MiB/s", Usage: "aggregate seed payload ceiling shared by all links; 0 unlimited"},
+		&cli.StringFlag{Name: "per-link-upload-rate", Value: "0", Usage: "optional payload ceiling per mesh link; uses native multi scheduler"},
 		&cli.IntFlag{Name: "inflight", Value: 2, Usage: "outstanding chunk requests per peer, 1..4"},
 		&cli.DurationFlag{Name: "request-timeout", Value: 2 * time.Second, Usage: "chunk deadline before reassignment, 100ms..10s"},
 		&cli.DurationFlag{Name: "peer-grace", Value: 2 * time.Second, Usage: "initial peer-discovery window before requesting from sender, 0..10s"},
@@ -48,13 +53,13 @@ func runMeshTransfer(c *cli.Context) error {
 	duration := c.Duration("duration")
 	seedStop := c.Duration("stop-seed-after")
 	maxPeers := c.Int("max-peers")
-	if duration < time.Second || duration > 90*time.Second || maxPeers < 1 || maxPeers > 5 || seedStop < 0 || seedStop >= duration || c.Args().Len() != 0 {
-		return errors.New("invalid mesh-transfer limits: duration 1s..90s, max-peers 1..5; invitation is environment-only")
+	if duration < time.Second || duration > 90*time.Second || maxPeers < 1 || maxPeers > 10 || seedStop < 0 || seedStop >= duration || c.Args().Len() != 0 {
+		return errors.New("invalid mesh-transfer limits: duration 1s..90s, max-peers 1..10; invitation is environment-only")
 	}
 	if seedStop > 0 && !c.Bool("seed") {
 		return errors.New("stop-seed-after requires --seed")
 	}
-	if c.String("listen") != "" && (c.Bool("seed") || seedStop > 0) {
+	if c.String("listen") != "" && (c.Bool("seed") || seedStop > 0 || c.Bool("resume") || c.Bool("continue-peers")) {
 		return errors.New("sender cannot use receiver seed options")
 	}
 	config := meshexchange.Config{Inflight: c.Int("inflight"), RequestTimeout: c.Duration("request-timeout"), PeerGrace: c.Duration("peer-grace"), Endgame: true}
@@ -74,7 +79,33 @@ func runMeshTransfer(c *cli.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context, duration)
 	defer cancel()
-	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}}
+	totalRate, err := croc.ParseMultiUploadRate(c.String("max-upload-rate"))
+	if err != nil {
+		return err
+	}
+	perRate, err := croc.ParseMultiUploadRate(c.String("per-link-upload-rate"))
+	if err != nil {
+		return err
+	}
+	if legacyRate := c.String("throttleUpload"); legacyRate != "" {
+		legacy, err := croc.ParseMultiUploadRate(legacyRate)
+		if err != nil {
+			return err
+		}
+		if legacy > 0 && (perRate == 0 || legacy < perRate) {
+			perRate = legacy
+		}
+	}
+	budget, err := croc.NewMeshUploadBudget(ctx, maxPeers, config.Inflight, totalRate, perRate)
+	if err != nil {
+		return err
+	}
+	defer budget.Close()
+	config.Upload, config.ReleaseUpload = budget.Acquire, budget.ReleaseLink
+	if c.Bool("resume") {
+		config.ResumeSecret = code
+	}
+	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}, ContinuePeers: c.Bool("continue-peers")}
 	printStats := func(role string, e *meshexchange.Endpoint) {
 		wire, _ := json.Marshal(struct {
 			Role  string             `json:"role"`
@@ -185,8 +216,14 @@ func runMeshTransfer(c *cli.Context) error {
 			if complete {
 				return nil
 			}
+			if err = node.Err(); err != nil {
+				return err
+			}
 			if err = endpoint.Err(); err != nil {
 				return err
+			}
+			if c.Bool("continue-peers") {
+				return meshexchange.ErrInsufficientAvailability
 			}
 			return errors.New("mesh membership disconnected before file verification")
 		case <-ctx.Done():

@@ -45,9 +45,9 @@ func (c Config) defaults() (Config, error) {
 	if c.Heartbeat == 0 {
 		c.Heartbeat = time.Second
 	}
-	// Even the fastest valid configuration leaves room within the 10/s control
-	// budget for four renewed-offer acknowledgements plus heartbeats.
-	if c.MaxPeers < 1 || c.MaxPeers > 5 || c.MaxPending < 1 || c.MaxPending > 5 ||
+	// Control-only uses10/s for up to5 members; negotiated chunk mode uses32/s
+	// to allow up to9 renewed-offer acknowledgements plus heartbeats.
+	if c.MaxPeers < 1 || c.MaxPeers > 10 || c.MaxPending < 1 || c.MaxPending > 10 ||
 		c.LeaseTTL < time.Second || c.LeaseTTL > 5*time.Minute ||
 		c.HandshakeTimeout < 100*time.Millisecond || c.HandshakeTimeout > 30*time.Second ||
 		c.OfferTTL < time.Second || c.OfferTTL < c.HandshakeTimeout || c.OfferTTL > time.Minute ||
@@ -62,6 +62,9 @@ type Options struct {
 	Relay, Password, Invitation string
 	Config                      Config
 	Chunks                      ChunkHandler
+	// ContinuePeers retains only existing signed, expiring pair leases if the
+	// source connection disappears. No offline join, renewal or new authority.
+	ContinuePeers bool
 }
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
@@ -155,7 +158,7 @@ type pairRecord struct{ offer Offer }
 
 // Coordinator is the sender authority for one trusted immutable phase01
 // manifest. The relay only allocates opaque rooms; it cannot sign admissions.
-// Max5 active peers, Max5 concurrent admission handshakes, Max100 attempts total.
+// Up to10 chunk peers (5 control-only),10 pending and100 total join attempts.
 type Coordinator struct {
 	mu             sync.Mutex
 	options        Options
@@ -182,6 +185,9 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	cfg, e := o.Config.defaults()
 	if e != nil || trusted == nil || o.Relay == "" {
 		return nil, ErrProtocol
+	}
+	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
+		return nil, ErrCapability
 	}
 	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
 		return nil, ErrCapability
@@ -244,11 +250,17 @@ func (a *Coordinator) Done() <-chan struct{} { return a.ctx.Done() }
 // peer for revocation. Closing membership cancels every associated pair link.
 func (a *Coordinator) RevokePeer(id string) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	p := a.peers[id]
 	if p == nil {
+		a.mu.Unlock()
 		return ErrAdmission
 	}
+	a.revokePairsLocked(id)
+	peer := p.peer
+	a.mu.Unlock()
+	// Write the authenticated terminal notice before closing its connection.
+	// If that path is already lost, surviving pair tickets still have a hard TTL.
+	_ = p.session.Send(Control{Kind: "SESSION_REVOKE", Version: Version, Swarm: a.swarm, PeerID: peer.ID, Expires: peer.Expires})
 	p.cancel()
 	return nil
 }
@@ -535,6 +547,9 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		defer func() { cancel(); <-dataDone }()
 	}
 	limit := rate.NewLimiter(10, 10)
+	if a.options.Chunks != nil {
+		limit = rate.NewLimiter(32, 32)
+	}
 	dataLimit := rate.NewLimiter(1024, 32)
 	for {
 		var m Control

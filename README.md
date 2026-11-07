@@ -224,6 +224,28 @@ It is separate from `send --mesh` and `mesh-control`, with explicit `m3-`/
 `mesh-chunks-v1` negotiation. See [working commands, measured A/B/C and baseline](docs/mesh/phase-03.md)
 and [protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
 
+### Mesh churn and verified restart (phase 04)
+
+Add `--resume` on a `mesh-transfer` receiver to retain an encrypted checkpoint
+after interruption. Restart with the same `CROC_SECRET`, output directory and
+still-running sender. A fresh admission is required; every reused disk chunk is
+hashed against the sender-authenticated manifest before HAVE or seeding.
+Mesh checkpoints expire after five minutes and do not restore authority after
+a sender restart. An existing final file is reused only if its entire SHA256 matches.
+
+`--continue-peers` optionally keeps already authorized pair links when the
+source disconnects, bounded by their existing signed ticket expiry (default30s).
+There is no offline join or renewal. Missing chunks produce an explicit
+`insufficient availability` error. Explicit authenticated revocation terminates
+membership. Revocation cannot erase bytes already downloaded or instantly reach
+offline nodes; surviving tickets remain valid only until their expiry.
+
+Mesh supports1–10 receivers (`--max-peers` on all endpoints). Seed stays opt-in,
+with a default shared1MiB/s payload ceiling. `--max-upload-rate`,
+`--per-link-upload-rate` and the existing global `--throttleUpload` use the native
+multi upload scheduler. Native multi resume retains its separate1MiB block
+schema; mesh uses32KiB chunk IDs. See [commands, limits and real fault tests](docs/mesh/phase-04.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

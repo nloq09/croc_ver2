@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/schollz/croc/v11/src/comm"
@@ -33,7 +34,7 @@ var ErrProtocol = errors.New("invalid mesh control message")
 var ErrAdmission = errors.New("mesh admission rejected")
 var ErrCapacity = errors.New("mesh control capacity reached")
 var ErrRevoked = errors.New("mesh membership revoked by sender")
-var ErrCapability = errors.New("mesh-chunks-v1 requires upgraded mesh-transfer endpoints and an m3 invitation")
+var ErrCapability = errors.New("mesh capability mismatch: upgrade mesh-transfer endpoints and use matching m3 (v1) or m4 (v2/scalable) invitations")
 
 func decode(b []byte, value any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
@@ -79,6 +80,16 @@ type Session struct {
 	sendMu       sync.Mutex
 	txSeq, rxSeq uint64
 	stop         func() bool
+	packetBudget uint64
+	wireSent     atomic.Int64
+}
+
+func (s *Session) WireSent() int64 { return s.wireSent.Load() }
+func (s *Session) messageLimit() uint64 {
+	if s.packetBudget != 0 {
+		return s.packetBudget
+	}
+	return maxMessages
 }
 
 func rawSend(c *comm.Comm, value any) error {
@@ -253,7 +264,7 @@ func (s *Session) Close() {
 func (s *Session) Send(value any) error {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
-	if s.txSeq >= maxMessages {
+	if s.txSeq >= s.messageLimit() {
 		s.Close()
 		return ErrProtocol
 	}
@@ -287,6 +298,7 @@ func (s *Session) Send(value any) error {
 		return e
 	}
 	s.txSeq++
+	s.wireSent.Add(int64(len(cipher) + 8))
 	return nil
 }
 func (s *Session) Receive(value any, deadline time.Time) error {
@@ -309,7 +321,7 @@ func (s *Session) Receive(value any, deadline time.Time) error {
 		return ErrAuth
 	}
 	var p packet
-	if len(b) > s.payloadLimit() || decode(b, &p) != nil || p.Version != Version || p.Binding != s.binding || p.Sequence != s.rxSeq+1 || p.Sequence > maxMessages || decode(p.Body, value) != nil {
+	if len(b) > s.payloadLimit() || decode(b, &p) != nil || p.Version != Version || p.Binding != s.binding || p.Sequence != s.rxSeq+1 || p.Sequence > s.messageLimit() || decode(p.Body, value) != nil {
 		s.Close()
 		return ErrProtocol
 	}

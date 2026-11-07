@@ -18,7 +18,7 @@ type MeshUploadBudget struct {
 }
 
 func NewMeshUploadBudget(ctx context.Context, maxPeers, window int, total, perLink int64) (*MeshUploadBudget, error) {
-	if maxPeers < 1 || maxPeers > 10 || window < 1 || window > 4 || total < 0 || perLink < 0 {
+	if maxPeers < 1 || maxPeers > 20 || window < 1 || window > 4 || total < 0 || perLink < 0 {
 		return nil, errors.New("invalid mesh upload budget")
 	}
 	ctx, cancel := context.WithCancel(ctx)

@@ -35,7 +35,7 @@ func TestRelayRoomLifetimeAppliesToControlAndDataPorts(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- newApp().RunContext(ctx, []string{"croc", "relay", "--host", "127.0.0.1", "--ports", strings.Join(ports, ","),
-			"--max-connections", "16", "--room-ttl", "120ms", "--room-cleanup-interval", "10ms"})
+			"--metrics", "--max-connections", "16", "--room-ttl", "120ms", "--room-cleanup-interval", "10ms"})
 	}()
 	defer func() {
 		cancel()

@@ -246,6 +246,24 @@ with a default shared1MiB/s payload ceiling. `--max-upload-rate`,
 multi upload scheduler. Native multi resume retains its separate1MiB block
 schema; mesh uses32KiB chunk IDs. See [commands, limits and real fault tests](docs/mesh/phase-04.md).
 
+### Experimental mesh scaling (phase 05)
+
+`mesh-transfer --scalable` negotiates `m4-`/`mesh-chunks-v2`: one file up to
+2GiB,20 receivers, a bounded degree-four peer graph and at most30minutes.
+Use `--mesh-max-peers 20` on all endpoints. Legacy m3 keeps its original limits.
+Seeding stays opt-in with a default shared1MiB/s payload ceiling;
+`--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
+status. Peer traffic currently requires the private relay;
+`--mesh-relay-only=false` fails explicitly. Native Tailcat direct/DERP remains
+available in ordinary transfers and is measured separately in the benchmarks.
+
+See the [operations, threat model and CLI](docs/mesh/README.md),
+[measured benchmark methodology/results](docs/mesh/benchmark.md),
+[implementation/validation report](docs/mesh/phase-05.md), and
+[experimental release checklist](docs/mesh/release-checklist.md).
+`compose.mesh.yml` provides a hardened private relay; the separate isolated
+netem laboratory tests packet loss without changing public infrastructure.
+
 ![Example](src/install/customization.gif)
 
 ## No-install

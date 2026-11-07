@@ -13,6 +13,8 @@ func TestMeshTransferFlagValidation(t *testing.T) {
 		want string
 	}{
 		{[]string{"mesh-transfer"}, "explicit self-hosted"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--scalable", "--max-peers", "21"}, "invalid mesh-transfer limits"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--mesh-relay-only=false"}, "direct/DERP transport is not implemented"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--max-peers", "11"}, "invalid mesh-transfer limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--duration", "0s"}, "invalid mesh-transfer limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--stop-seed-after", "1s"}, "requires --seed"},
@@ -32,5 +34,14 @@ func TestMeshTransferInvitationCannotUseLegacyReceive(t *testing.T) {
 	e := newApp().RunContext(t.Context(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
 	if e == nil || !strings.Contains(e.Error(), "requires mesh-transfer") {
 		t.Fatal(e)
+	}
+}
+
+func TestMeshScalableInvitationCannotEnterLegacyReceive(t *testing.T) {
+	t.Setenv("LOGGER", "")
+	t.Setenv("CROC_SECRET", "m4-"+strings.Repeat("a", 64))
+	err := newApp().RunContext(t.Context(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
+	if err == nil || !strings.Contains(err.Error(), "requires mesh-transfer") {
+		t.Fatal(err)
 	}
 }

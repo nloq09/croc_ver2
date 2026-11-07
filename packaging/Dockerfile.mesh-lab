@@ -1,0 +1,6 @@
+# Build compose.mesh.yml first: this adds only isolated benchmark/fault tools.
+FROM croc-multi:local
+USER root
+RUN apk add --no-cache python3 iproute2
+COPY scripts/ /lab/
+ENTRYPOINT ["python3", "-B", "/lab/mesh_benchmark.py"]

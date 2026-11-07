@@ -364,3 +364,20 @@ func TestSnapshotProviderOwnsAuthenticatedManifest(t *testing.T) {
 		t.Fatal("provider ignored cancellation", err)
 	}
 }
+
+func FuzzManifest(f *testing.F) {
+	f.Add([]byte(`{}`))
+	f.Add([]byte(`{"manifest":{"version":1}}`))
+	f.Add([]byte{0, 255})
+	f.Fuzz(func(t *testing.T, wire []byte) {
+		if len(wire) > MaxEnvelopeBytes+1 {
+			return
+		}
+		env, err := Decode(wire)
+		if err == nil {
+			if _, err = Encode(env); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}

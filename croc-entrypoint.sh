@@ -19,6 +19,24 @@ if [ -n "${CROC_PASS_FILE:-}" ]; then
     export CROC_PASS
 fi
 
+if [ -n "${CROC_SECRET_FILE:-}" ]; then
+    if [ -n "${CROC_SECRET:-}" ]; then
+        echo "Set only CROC_SECRET_FILE or CROC_SECRET" >&2
+        exit 1
+    fi
+    secret_size=$(wc -c < "$CROC_SECRET_FILE")
+    if [ "$secret_size" -lt 1 ] || [ "$secret_size" -gt 4096 ]; then
+        echo "Invitation file must contain 1..4096 bytes" >&2
+        exit 1
+    fi
+    CROC_SECRET=$(cat "$CROC_SECRET_FILE")
+    if [ -z "$CROC_SECRET" ]; then
+        echo "Invitation file is empty" >&2
+        exit 1
+    fi
+    export CROC_SECRET
+fi
+
 has_option() {
     option=$1
     shift

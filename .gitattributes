@@ -1,0 +1,2 @@
+# The container entrypoint must remain executable by /bin/sh after Windows checkout.
+croc-entrypoint.sh text eol=lf

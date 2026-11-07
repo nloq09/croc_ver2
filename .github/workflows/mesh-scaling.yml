@@ -1,0 +1,107 @@
+name: Mesh scaling and production gates
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mesh-scaling-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '^1.27.3'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Build isolated endpoints and pinned TLS DERP
+        run: |
+          mkdir -p artifacts
+          go build -o artifacts/croc .
+          go build -o artifacts/transport-fixture ./scripts/transport-fixture
+      - name: Fuzz chunk codec and manifest
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          go test ./src/meshexchange -run '^$' -fuzz FuzzChunkCodec -fuzztime 15s
+          go test ./src/mesh -run '^$' -fuzz FuzzManifest -fuzztime 15s
+      - name: Scheduler microbenchmarks
+        run: go test ./src/meshexchange -run '^$' -bench BenchmarkSchedulerLarge -benchmem -count 3 > artifacts/scheduler.txt
+      - name: Real2/5/10/20receiver comparisons,3samples each
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 2,5,10,20 --sizes 4194304 --modes single,native_relay,mesh_baseline,mesh --repeats 3 --timeout 180 --output artifacts/scaling.json
+      - name: Actual native Tailcat direct baseline
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --fixture artifacts/transport-fixture --counts 2 --sizes 4194304 --modes native_direct --repeats 3 --timeout 180 --output artifacts/direct.json
+      - name: Churn and asymmetric peer benchmark profiles
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 5 --sizes 4194304 --modes mesh_baseline,mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output artifacts/profiles.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mesh-scaling-results
+          path: artifacts/*.*
+          retention-days: 14
+  netem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build production image and validate private relay
+        run: |
+          head -c 32 /dev/urandom | base64 > "$RUNNER_TEMP/mesh-password"
+          export CROC_RELAY_PASSWORD_FILE="$RUNNER_TEMP/mesh-password"
+          docker compose -f compose.mesh.yml config --quiet
+          docker compose -f compose.mesh.yml build
+          docker compose -f compose.mesh.yml up --wait --wait-timeout 300
+          docker compose -f compose.mesh.yml exec -T relay /croc-entrypoint.sh --relay 127.0.0.1:9009 relay-check --ports 9009,9010
+          docker compose -f compose.mesh.yml down
+          printf 'm4-' > "$RUNNER_TEMP/mesh-invitation"
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' >> "$RUNNER_TEMP/mesh-invitation"
+          if docker run --rm --network none -e CROC_SECRET_FILE=/run/invitation -v "$RUNNER_TEMP/mesh-invitation:/run/invitation:ro" croc-multi:local --relay 127.0.0.1:1 mesh-transfer --max-peers 21 > "$RUNNER_TEMP/invitation-check" 2>&1; then
+            exit 1
+          fi
+          grep -q 'max-peers 1..20' "$RUNNER_TEMP/invitation-check"
+          if docker run --rm --network none -e CROC_SECRET_FILE=/run/invitation -e CROC_SECRET=inline-conflict -v "$RUNNER_TEMP/mesh-invitation:/run/invitation:ro" croc-multi:local --version > "$RUNNER_TEMP/invitation-conflict" 2>&1; then
+            exit 1
+          fi
+          grep -q 'Set only CROC_SECRET_FILE or CROC_SECRET' "$RUNNER_TEMP/invitation-conflict"
+      - name: Real isolated netem1percent and5percent loss with50ms nominal RTT
+        run: |
+          export CROC_RELAY_PASSWORD_FILE="$RUNNER_TEMP/mesh-password"
+          export MESH_BENCH_REVISION="$GITHUB_SHA"
+          export MESH_BENCH_UID="$(id -u)"
+          export MESH_BENCH_GID="$(id -g)"
+          export MESH_LAB_DELAY=25ms
+          for loss in 1 5; do
+            export MESH_LAB_LOSS="${loss}%"
+            export MESH_BENCH_REPORT_DIR="$GITHUB_WORKSPACE/artifacts/netem-$loss"
+            mkdir -p "$MESH_BENCH_REPORT_DIR"
+            docker compose -f compose.mesh-netem.yml build
+            docker compose -f compose.mesh-netem.yml up -d --wait --wait-timeout 60 relay
+            docker compose -f compose.mesh-netem.yml run --rm --no-deps benchmark
+            docker compose -f compose.mesh-netem.yml exec -T relay tc -s qdisc show dev eth0 > "$MESH_BENCH_REPORT_DIR/qdisc.txt"
+            docker compose -f compose.mesh-netem.yml down
+          done
+      - name: Cleanup private laboratory
+        if: always()
+        env:
+          CROC_RELAY_PASSWORD_FILE: ${{ runner.temp }}/mesh-password
+          MESH_BENCH_REPORT_DIR: ${{ github.workspace }}/artifacts
+        run: |
+          docker compose -f compose.mesh.yml down
+          docker compose -f compose.mesh-netem.yml down
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mesh-netem-results
+          path: artifacts/**/*.*
+          retention-days: 14

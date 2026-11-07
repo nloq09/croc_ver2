@@ -1,0 +1,15 @@
+# Private experimental mesh relay. No peer file data or invitation is stored here.
+services:
+  relay:
+    extends:
+      file: compose.multi.yml
+      service: relay
+    command: ["relay", "--host", "0.0.0.0", "--ports", "9009,9010", "--source-join-limit", "1024", "--max-connections", "512", "--max-pending-handshakes", "128", "--max-pending-handshakes-per-source", "128", "--max-rooms-open", "256", "--room-ttl", "30m", "--room-cleanup-interval", "30s", "--metrics"]
+    pids_limit: 512
+    ulimits:
+      nofile:
+        soft: 2048
+        hard: 2048
+secrets:
+  relay_password:
+    file: ${CROC_RELAY_PASSWORD_FILE:?Set CROC_RELAY_PASSWORD_FILE to a private password file}

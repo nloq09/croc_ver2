@@ -192,7 +192,7 @@ func ParseSSH(secret string) (SSHComponents, error) {
 // format. Four lowercase ASCII words keep compatibility with the previous
 // four-word format; every other valid code uses croc's legacy byte-based split.
 func Parse(secret string) (Components, error) {
-	if strings.HasPrefix(secret, "m3-") {
+	if strings.HasPrefix(secret, "m3-") || strings.HasPrefix(secret, "m4-") {
 		return Components{}, errors.New("mesh chunk invitation requires mesh-transfer; not a file-transfer code")
 	}
 	if strings.HasPrefix(secret, "m2-") {

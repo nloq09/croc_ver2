@@ -23,6 +23,7 @@ import (
 )
 
 type server struct {
+	traffic      *TrafficCounters
 	host         string
 	port         string
 	debugLevel   string
@@ -285,6 +286,9 @@ func (s *server) serve(listener net.Listener) error {
 			return fmt.Errorf("problem accepting connection: %w", err)
 		}
 		acceptedAt := time.Now()
+		if s.traffic != nil {
+			connection = s.traffic.wrap(connection)
+		}
 		log.Debugf("client %s connected", connection.RemoteAddr().String())
 		if err := s.stop.ctx.Err(); err != nil {
 			connection.Close()

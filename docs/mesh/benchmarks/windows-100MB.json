@@ -1,0 +1,5423 @@
+{
+  "metadata": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_count": 16,
+    "cpu_description": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "binary_sha256": "34e191b807af5261be69d84067ce799c1ce56d29105b0b204ae50778906d2cfb",
+    "source_revision": "761f2f9a3b4ce4b98b7de84665680b7da8e3c641",
+    "source_dirty": true,
+    "go_version": "go version go1.27.3 windows/amd64",
+    "note": "local private relay; sequential isolated cases; first receiver completes before fanout in all modes; wall includes that initial transfer",
+    "byte_scope": "payload separate from framed ciphertext; proxy counters are actual forwarded TCP application bytes, exclude IP/TCP/retransmissions; direct UDP data bypasses relay counters",
+    "small_files_adapter": "same deterministic ZIP_STORED input in every mode; every member checked; mesh still single-file",
+    "packet_loss_note": "Python does not drop IP packets; Docker lab netem applies only the isolated relay namespace",
+    "netem_delay": null,
+    "netem_loss": null,
+    "goroutine_scope": "Mesh settled_max_goroutines is the maximum settled source/recipient snapshot, not an observed transfer peak; native peak_observed_goroutines scans source samples. Early mesh report field names corrected without changing measured counts."
+  },
+  "rows": [
+    {
+      "mode": "single",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 1,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 2.200493899988942,
+      "receiver_seconds": [
+        2.191263600019738
+      ],
+      "receiver_goodput_Bps": [
+        45635769.2425043
+      ],
+      "jain_goodput_fairness": 1.0,
+      "sender_payload_bytes": 100000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": null,
+      "sender_primary_proxy_tcp_up_bytes": 3933,
+      "relay_tcp_ingress_bytes": 100142082,
+      "relay_tcp_egress_bytes": 100141985,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "exact verified fresh single-file workload length",
+      "sender_cpu_seconds": 0.515625,
+      "total_sampled_cpu_seconds": 1.390625,
+      "sender_peak_rss_bytes": 24207360,
+      "sum_process_peak_rss_bytes": 74428416,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 22728704,
+          "handles": 197
+        },
+        "sender": {
+          "rss_bytes": 24207360,
+          "handles": 215
+        },
+        "r0": {
+          "rss_bytes": 27492352,
+          "handles": 250
+        }
+      },
+      "sender_peak_handles": 215,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 2,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "single",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 1,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 2.2093085999949835,
+      "receiver_seconds": [
+        2.1966698999749497
+      ],
+      "receiver_goodput_Bps": [
+        45523453.47889566
+      ],
+      "jain_goodput_fairness": 1.0,
+      "sender_payload_bytes": 100000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": null,
+      "sender_primary_proxy_tcp_up_bytes": 3926,
+      "relay_tcp_ingress_bytes": 100142072,
+      "relay_tcp_egress_bytes": 100141976,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "exact verified fresh single-file workload length",
+      "sender_cpu_seconds": 0.5,
+      "total_sampled_cpu_seconds": 1.171875,
+      "sender_peak_rss_bytes": 24363008,
+      "sum_process_peak_rss_bytes": 72630272,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 22556672,
+          "handles": 193
+        },
+        "sender": {
+          "rss_bytes": 24363008,
+          "handles": 211
+        },
+        "r0": {
+          "rss_bytes": 25710592,
+          "handles": 228
+        }
+      },
+      "sender_peak_handles": 211,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 2,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "single",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 1,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 2.205891399993561,
+      "receiver_seconds": [
+        2.1966865999856964
+      ],
+      "receiver_goodput_Bps": [
+        45523107.39303966
+      ],
+      "jain_goodput_fairness": 1.0,
+      "sender_payload_bytes": 100000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": null,
+      "sender_primary_proxy_tcp_up_bytes": 3931,
+      "relay_tcp_ingress_bytes": 100142077,
+      "relay_tcp_egress_bytes": 100141983,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "exact verified fresh single-file workload length",
+      "sender_cpu_seconds": 0.46875,
+      "total_sampled_cpu_seconds": 1.296875,
+      "sender_peak_rss_bytes": 24485888,
+      "sum_process_peak_rss_bytes": 72929280,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 22155264,
+          "handles": 197
+        },
+        "sender": {
+          "rss_bytes": 24485888,
+          "handles": 210
+        },
+        "r0": {
+          "rss_bytes": 26288128,
+          "handles": 259
+        }
+      },
+      "sender_peak_handles": 210,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 2,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 7.1719375000102445,
+      "receiver_seconds": [
+        3.3963184999884106,
+        3.4601324999821372
+      ],
+      "receiver_goodput_Bps": [
+        29443646.112795733,
+        28900627.360517625
+      ],
+      "jain_goodput_fairness": 0.9999133845104498,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 15328,
+      "relay_tcp_ingress_bytes": 200291778,
+      "relay_tcp_egress_bytes": 200292467,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 2.921875,
+      "total_sampled_cpu_seconds": 7.5,
+      "sender_peak_rss_bytes": 26267648,
+      "sum_process_peak_rss_bytes": 110391296,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 23953408,
+          "handles": 222
+        },
+        "sender": {
+          "rss_bytes": 26267648,
+          "handles": 238
+        },
+        "r0": {
+          "rss_bytes": 30195712,
+          "handles": 250
+        },
+        "r1": {
+          "rss_bytes": 29974528,
+          "handles": 247
+        }
+      },
+      "sender_peak_handles": 238,
+      "peak_observed_goroutines": 13,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 7.1457046999712475,
+      "receiver_seconds": [
+        3.410452999989502,
+        3.4211358999600634
+      ],
+      "receiver_goodput_Bps": [
+        29321617.97869896,
+        29230057.771504298
+      ],
+      "jain_goodput_fairness": 0.9999975546906222,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 15346,
+      "relay_tcp_ingress_bytes": 200291801,
+      "relay_tcp_egress_bytes": 200292488,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 2.640625,
+      "total_sampled_cpu_seconds": 6.140625,
+      "sender_peak_rss_bytes": 26664960,
+      "sum_process_peak_rss_bytes": 110182400,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24428544,
+          "handles": 220
+        },
+        "sender": {
+          "rss_bytes": 26664960,
+          "handles": 230
+        },
+        "r0": {
+          "rss_bytes": 29093888,
+          "handles": 233
+        },
+        "r1": {
+          "rss_bytes": 29995008,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 230,
+      "peak_observed_goroutines": 12,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 7.133216899994295,
+      "receiver_seconds": [
+        3.3969290999812074,
+        3.418144900002517
+      ],
+      "receiver_goodput_Bps": [
+        29438353.60018354,
+        29255635.125335492
+      ],
+      "jain_goodput_fairness": 0.9999903088912824,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 15324,
+      "relay_tcp_ingress_bytes": 200291780,
+      "relay_tcp_egress_bytes": 200292468,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 2.359375,
+      "total_sampled_cpu_seconds": 5.1875,
+      "sender_peak_rss_bytes": 26857472,
+      "sum_process_peak_rss_bytes": 111083520,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24182784,
+          "handles": 216
+        },
+        "sender": {
+          "rss_bytes": 26857472,
+          "handles": 238
+        },
+        "r0": {
+          "rss_bytes": 30420992,
+          "handles": 249
+        },
+        "r1": {
+          "rss_bytes": 29622272,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 238,
+      "peak_observed_goroutines": 12,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 14.556771399977151,
+      "receiver_seconds": [
+        7.092234399984591,
+        7.148763399978634
+      ],
+      "receiver_goodput_Bps": [
+        14099928.789750276,
+        13988433.30026825
+      ],
+      "jain_goodput_fairness": 0.9999842436752284,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 16123,
+      "relay_tcp_ingress_bytes": 22705,
+      "relay_tcp_egress_bytes": 24783,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 15.125,
+      "total_sampled_cpu_seconds": 33.34375,
+      "sender_peak_rss_bytes": 41017344,
+      "sum_process_peak_rss_bytes": 159580160,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24231936,
+          "handles": 212
+        },
+        "tls-derp": {
+          "rss_bytes": 14663680,
+          "handles": 123
+        },
+        "sender": {
+          "rss_bytes": 41017344,
+          "handles": 357
+        },
+        "r0": {
+          "rss_bytes": 39809024,
+          "handles": 350
+        },
+        "r1": {
+          "rss_bytes": 39858176,
+          "handles": 347
+        }
+      },
+      "sender_peak_handles": 357,
+      "peak_observed_goroutines": 142,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 14.482328900019638,
+      "receiver_seconds": [
+        7.059251500002574,
+        7.109890900028404
+      ],
+      "receiver_goodput_Bps": [
+        14165807.80553909,
+        14064913.429206137
+      ],
+      "jain_goodput_fairness": 0.9999872272495859,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 16119,
+      "relay_tcp_ingress_bytes": 22704,
+      "relay_tcp_egress_bytes": 24783,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 17.0,
+      "total_sampled_cpu_seconds": 35.15625,
+      "sender_peak_rss_bytes": 41562112,
+      "sum_process_peak_rss_bytes": 167968768,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24035328,
+          "handles": 208
+        },
+        "tls-derp": {
+          "rss_bytes": 14700544,
+          "handles": 122
+        },
+        "sender": {
+          "rss_bytes": 41562112,
+          "handles": 362
+        },
+        "r0": {
+          "rss_bytes": 38957056,
+          "handles": 344
+        },
+        "r1": {
+          "rss_bytes": 48713728,
+          "handles": 347
+        }
+      },
+      "sender_peak_handles": 362,
+      "peak_observed_goroutines": 141,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 14.531415899982676,
+      "receiver_seconds": [
+        7.067146999994293,
+        7.150539700000081
+      ],
+      "receiver_goodput_Bps": [
+        14149981.597960358,
+        13984958.366149463
+      ],
+      "jain_goodput_fairness": 0.9999655980349924,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 200268576,
+      "sender_primary_proxy_tcp_up_bytes": 16118,
+      "relay_tcp_ingress_bytes": 22706,
+      "relay_tcp_egress_bytes": 24785,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 17.375,
+      "total_sampled_cpu_seconds": 35.765625,
+      "sender_peak_rss_bytes": 42029056,
+      "sum_process_peak_rss_bytes": 159424512,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24113152,
+          "handles": 222
+        },
+        "tls-derp": {
+          "rss_bytes": 14434304,
+          "handles": 120
+        },
+        "sender": {
+          "rss_bytes": 42029056,
+          "handles": 356
+        },
+        "r0": {
+          "rss_bytes": 38809600,
+          "handles": 356
+        },
+        "r1": {
+          "rss_bytes": 40038400,
+          "handles": 355
+        }
+      },
+      "sender_peak_handles": 356,
+      "peak_observed_goroutines": 143,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 29.07931830000598,
+      "receiver_seconds": [
+        14.082092600001488,
+        14.423491799971089
+      ],
+      "receiver_goodput_Bps": [
+        7101217.329020364,
+        6933133.903137134
+      ],
+      "jain_goodput_fairness": 0.9998565822812753,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 271587231,
+      "sender_primary_proxy_tcp_up_bytes": 271592951,
+      "relay_tcp_ingress_bytes": 280139970,
+      "relay_tcp_egress_bytes": 280142042,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 9.078125,
+      "total_sampled_cpu_seconds": 27.140625,
+      "sender_peak_rss_bytes": 27045888,
+      "sum_process_peak_rss_bytes": 105713664,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24084480,
+          "handles": 216
+        },
+        "sender": {
+          "rss_bytes": 27045888,
+          "handles": 256
+        },
+        "r0": {
+          "rss_bytes": 27136000,
+          "handles": 248
+        },
+        "r1": {
+          "rss_bytes": 27447296,
+          "handles": 257
+        }
+      },
+      "sender_peak_handles": 256,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 28.39485959999729,
+      "receiver_seconds": [
+        13.904367899987847,
+        13.916602099954616
+      ],
+      "receiver_goodput_Bps": [
+        7191984.613704547,
+        7185662.080568224
+      ],
+      "jain_goodput_fairness": 0.9999998066222381,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 271583384,
+      "sender_primary_proxy_tcp_up_bytes": 271589100,
+      "relay_tcp_ingress_bytes": 280132354,
+      "relay_tcp_egress_bytes": 280134429,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 9.28125,
+      "total_sampled_cpu_seconds": 27.078125,
+      "sender_peak_rss_bytes": 27664384,
+      "sum_process_peak_rss_bytes": 106582016,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24420352,
+          "handles": 222
+        },
+        "sender": {
+          "rss_bytes": 27664384,
+          "handles": 248
+        },
+        "r0": {
+          "rss_bytes": 27144192,
+          "handles": 256
+        },
+        "r1": {
+          "rss_bytes": 27353088,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 248,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 29.598130099999253,
+      "receiver_seconds": [
+        13.948485900007654,
+        15.083150800026488
+      ],
+      "receiver_goodput_Bps": [
+        7169236.913373166,
+        6629914.487086106
+      ],
+      "jain_goodput_fairness": 0.9984747911921278,
+      "sender_payload_bytes": 200000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 271588948,
+      "sender_primary_proxy_tcp_up_bytes": 271594665,
+      "relay_tcp_ingress_bytes": 280139959,
+      "relay_tcp_egress_bytes": 280142032,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 9.390625,
+      "total_sampled_cpu_seconds": 28.578125,
+      "sender_peak_rss_bytes": 26804224,
+      "sum_process_peak_rss_bytes": 106409984,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24391680,
+          "handles": 216
+        },
+        "sender": {
+          "rss_bytes": 26804224,
+          "handles": 249
+        },
+        "r0": {
+          "rss_bytes": 27521024,
+          "handles": 255
+        },
+        "r1": {
+          "rss_bytes": 27693056,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 249,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 4,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 20.68417889997363,
+      "receiver_seconds": [
+        14.137402299966197,
+        5.245077400002629
+      ],
+      "receiver_goodput_Bps": [
+        7073435.266126585,
+        19065495.582572315
+      ],
+      "jain_goodput_fairness": 0.8261181895479449,
+      "sender_payload_bytes": 129851648,
+      "peer_payload_bytes": 70148352,
+      "sender_framed_ciphertext_bytes": 176545269,
+      "sender_primary_proxy_tcp_up_bytes": 176550826,
+      "relay_tcp_ingress_bytes": 281704060,
+      "relay_tcp_egress_bytes": 281706891,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 5.71875,
+      "total_sampled_cpu_seconds": 26.21875,
+      "sender_peak_rss_bytes": 26812416,
+      "sum_process_peak_rss_bytes": 107540480,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 23875584,
+          "handles": 220
+        },
+        "sender": {
+          "rss_bytes": 26812416,
+          "handles": 257
+        },
+        "r0": {
+          "rss_bytes": 27516928,
+          "handles": 257
+        },
+        "r1": {
+          "rss_bytes": 29335552,
+          "handles": 266
+        }
+      },
+      "sender_peak_handles": 257,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 7,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 20
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 19.928536000021268,
+      "receiver_seconds": [
+        14.176615600008518,
+        5.187072100001387
+      ],
+      "receiver_goodput_Bps": [
+        7053869.754353777,
+        19278698.670869306
+      ],
+      "jain_goodput_fairness": 0.8226892859779423,
+      "sender_payload_bytes": 128540928,
+      "peer_payload_bytes": 71459072,
+      "sender_framed_ciphertext_bytes": 174768953,
+      "sender_primary_proxy_tcp_up_bytes": 174774507,
+      "relay_tcp_ingress_bytes": 281733037,
+      "relay_tcp_egress_bytes": 281735871,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 6.296875,
+      "total_sampled_cpu_seconds": 26.40625,
+      "sender_peak_rss_bytes": 26976256,
+      "sum_process_peak_rss_bytes": 107671552,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24240128,
+          "handles": 222
+        },
+        "sender": {
+          "rss_bytes": 26976256,
+          "handles": 248
+        },
+        "r0": {
+          "rss_bytes": 27082752,
+          "handles": 249
+        },
+        "r1": {
+          "rss_bytes": 29372416,
+          "handles": 263
+        }
+      },
+      "sender_peak_handles": 248,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 7,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 20
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 2,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 19.106255399994552,
+      "receiver_seconds": [
+        13.560140699963085,
+        4.944585199991707
+      ],
+      "receiver_goodput_Bps": [
+        7374554.749293437,
+        20224143.372060355
+      ],
+      "jain_goodput_fairness": 0.8218473068001704,
+      "sender_payload_bytes": 126730752,
+      "peer_payload_bytes": 73269248,
+      "sender_framed_ciphertext_bytes": 172314475,
+      "sender_primary_proxy_tcp_up_bytes": 172321751,
+      "relay_tcp_ingress_bytes": 281761568,
+      "relay_tcp_egress_bytes": 281764403,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 5.984375,
+      "total_sampled_cpu_seconds": 22.1875,
+      "sender_peak_rss_bytes": 26886144,
+      "sum_process_peak_rss_bytes": 108146688,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 23822336,
+          "handles": 221
+        },
+        "sender": {
+          "rss_bytes": 26886144,
+          "handles": 255
+        },
+        "r0": {
+          "rss_bytes": 28254208,
+          "handles": 258
+        },
+        "r1": {
+          "rss_bytes": 29184000,
+          "handles": 265
+        }
+      },
+      "sender_peak_handles": 255,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 7,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 20
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 16.120470700028818,
+      "receiver_seconds": [
+        3.4517325999913737,
+        12.360979999997653,
+        12.357005199999548,
+        12.353235299990047,
+        12.349370900017675
+      ],
+      "receiver_goodput_Bps": [
+        28970957.947394278,
+        8089973.448708678,
+        8092575.699490978,
+        8095045.352214782,
+        8097578.476637776
+      ],
+      "jain_goodput_fairness": 0.6834035991329117,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 36991,
+      "relay_tcp_ingress_bytes": 500728121,
+      "relay_tcp_egress_bytes": 500729338,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 2.921875,
+      "total_sampled_cpu_seconds": 8.078125,
+      "sender_peak_rss_bytes": 29052928,
+      "sum_process_peak_rss_bytes": 202420224,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24678400,
+          "handles": 262
+        },
+        "sender": {
+          "rss_bytes": 29052928,
+          "handles": 289
+        },
+        "r0": {
+          "rss_bytes": 29777920,
+          "handles": 249
+        },
+        "r1": {
+          "rss_bytes": 29736960,
+          "handles": 248
+        },
+        "r2": {
+          "rss_bytes": 30027776,
+          "handles": 256
+        },
+        "r3": {
+          "rss_bytes": 29843456,
+          "handles": 247
+        },
+        "r4": {
+          "rss_bytes": 29302784,
+          "handles": 248
+        }
+      },
+      "sender_peak_handles": 289,
+      "peak_observed_goroutines": 30,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 16.060411599988583,
+      "receiver_seconds": [
+        3.387575700005982,
+        12.329617800016422,
+        12.325677899993025,
+        12.321952199970838,
+        12.318187600001693
+      ],
+      "receiver_goodput_Bps": [
+        29519635.53163503,
+        8110551.488454639,
+        8113144.024318256,
+        8115597.137297503,
+        8118077.370406849
+      ],
+      "jain_goodput_fairness": 0.6769862282903558,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 36993,
+      "relay_tcp_ingress_bytes": 500728124,
+      "relay_tcp_egress_bytes": 500729343,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 4.921875,
+      "total_sampled_cpu_seconds": 11.4375,
+      "sender_peak_rss_bytes": 28643328,
+      "sum_process_peak_rss_bytes": 199217152,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25444352,
+          "handles": 264
+        },
+        "sender": {
+          "rss_bytes": 28643328,
+          "handles": 285
+        },
+        "r0": {
+          "rss_bytes": 29016064,
+          "handles": 247
+        },
+        "r1": {
+          "rss_bytes": 28561408,
+          "handles": 241
+        },
+        "r2": {
+          "rss_bytes": 28753920,
+          "handles": 249
+        },
+        "r3": {
+          "rss_bytes": 29990912,
+          "handles": 251
+        },
+        "r4": {
+          "rss_bytes": 28807168,
+          "handles": 257
+        }
+      },
+      "sender_peak_handles": 285,
+      "peak_observed_goroutines": 30,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 16.043042700039223,
+      "receiver_seconds": [
+        3.3829381999676116,
+        12.350202800007537,
+        12.346139800036326,
+        12.30587199999718,
+        12.302297199959867
+      ],
+      "receiver_goodput_Bps": [
+        29560102.517083347,
+        8097033.030092346,
+        8099697.688479582,
+        8126201.8652577335,
+        8128563.17601612
+      ],
+      "jain_goodput_fairness": 0.6763734945463129,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 37000,
+      "relay_tcp_ingress_bytes": 500728136,
+      "relay_tcp_egress_bytes": 500729359,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 1.96875,
+      "total_sampled_cpu_seconds": 7.4375,
+      "sender_peak_rss_bytes": 29143040,
+      "sum_process_peak_rss_bytes": 197877760,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25124864,
+          "handles": 249
+        },
+        "sender": {
+          "rss_bytes": 29143040,
+          "handles": 287
+        },
+        "r0": {
+          "rss_bytes": 28819456,
+          "handles": 253
+        },
+        "r1": {
+          "rss_bytes": 28770304,
+          "handles": 256
+        },
+        "r2": {
+          "rss_bytes": 27656192,
+          "handles": 256
+        },
+        "r3": {
+          "rss_bytes": 29605888,
+          "handles": 257
+        },
+        "r4": {
+          "rss_bytes": 28758016,
+          "handles": 247
+        }
+      },
+      "sender_peak_handles": 287,
+      "peak_observed_goroutines": 31,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 23.46592399996007,
+      "receiver_seconds": [
+        7.0394821999943815,
+        16.11974029999692,
+        16.11551779997535,
+        16.111786099965684,
+        16.07108069997048
+      ],
+      "receiver_goodput_Bps": [
+        14205590.291865475,
+        6203573.887602836,
+        6205199.314176114,
+        6206636.519349831,
+        6222356.907223027
+      ],
+      "jain_goodput_fairness": 0.8563287531051763,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 38958,
+      "relay_tcp_ingress_bytes": 55420,
+      "relay_tcp_egress_bytes": 60113,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 35.9375,
+      "total_sampled_cpu_seconds": 85.34375,
+      "sender_peak_rss_bytes": 54591488,
+      "sum_process_peak_rss_bytes": 289841152,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25243648,
+          "handles": 249
+        },
+        "tls-derp": {
+          "rss_bytes": 17301504,
+          "handles": 158
+        },
+        "sender": {
+          "rss_bytes": 54591488,
+          "handles": 385
+        },
+        "r0": {
+          "rss_bytes": 38916096,
+          "handles": 343
+        },
+        "r1": {
+          "rss_bytes": 38404096,
+          "handles": 347
+        },
+        "r2": {
+          "rss_bytes": 38858752,
+          "handles": 350
+        },
+        "r3": {
+          "rss_bytes": 38334464,
+          "handles": 346
+        },
+        "r4": {
+          "rss_bytes": 38191104,
+          "handles": 350
+        }
+      },
+      "sender_peak_handles": 385,
+      "peak_observed_goroutines": 479,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 23.521078200021293,
+      "receiver_seconds": [
+        7.04037000000244,
+        16.17324880004162,
+        16.169315600011032,
+        16.1657688000123,
+        16.162080500042066
+      ],
+      "receiver_goodput_Bps": [
+        14203798.948061727,
+        6183049.629443818,
+        6184553.661623858,
+        6185910.564298303,
+        6187322.232415544
+      ],
+      "jain_goodput_fairness": 0.8550117263548251,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 38964,
+      "relay_tcp_ingress_bytes": 55433,
+      "relay_tcp_egress_bytes": 60130,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 35.3125,
+      "total_sampled_cpu_seconds": 72.609375,
+      "sender_peak_rss_bytes": 54329344,
+      "sum_process_peak_rss_bytes": 291475456,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25354240,
+          "handles": 246
+        },
+        "tls-derp": {
+          "rss_bytes": 18477056,
+          "handles": 188
+        },
+        "sender": {
+          "rss_bytes": 54329344,
+          "handles": 406
+        },
+        "r0": {
+          "rss_bytes": 39108608,
+          "handles": 343
+        },
+        "r1": {
+          "rss_bytes": 38318080,
+          "handles": 340
+        },
+        "r2": {
+          "rss_bytes": 38907904,
+          "handles": 348
+        },
+        "r3": {
+          "rss_bytes": 38547456,
+          "handles": 350
+        },
+        "r4": {
+          "rss_bytes": 38432768,
+          "handles": 348
+        }
+      },
+      "sender_peak_handles": 406,
+      "peak_observed_goroutines": 480,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 23.501282799988985,
+      "receiver_seconds": [
+        7.029084399982821,
+        16.118236500013154,
+        16.1508654000354,
+        16.11019600002328,
+        16.1434961000341
+      ],
+      "receiver_goodput_Bps": [
+        14226603.965694934,
+        6204152.668929904,
+        6191618.685632834,
+        6207249.123465382,
+        6194445.080566457
+      ],
+      "jain_goodput_fairness": 0.8552491311675517,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 500671440,
+      "sender_primary_proxy_tcp_up_bytes": 38954,
+      "relay_tcp_ingress_bytes": 55411,
+      "relay_tcp_egress_bytes": 60108,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 35.859375,
+      "total_sampled_cpu_seconds": 76.546875,
+      "sender_peak_rss_bytes": 54652928,
+      "sum_process_peak_rss_bytes": 291880960,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25632768,
+          "handles": 254
+        },
+        "tls-derp": {
+          "rss_bytes": 17469440,
+          "handles": 156
+        },
+        "sender": {
+          "rss_bytes": 54652928,
+          "handles": 397
+        },
+        "r0": {
+          "rss_bytes": 39243776,
+          "handles": 353
+        },
+        "r1": {
+          "rss_bytes": 39145472,
+          "handles": 346
+        },
+        "r2": {
+          "rss_bytes": 39186432,
+          "handles": 347
+        },
+        "r3": {
+          "rss_bytes": 38404096,
+          "handles": 346
+        },
+        "r4": {
+          "rss_bytes": 38146048,
+          "handles": 341
+        }
+      },
+      "sender_peak_handles": 397,
+      "peak_observed_goroutines": 480,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 34.299851800024044,
+      "receiver_seconds": [
+        12.816242000029888,
+        19.80397810001159,
+        20.490874400013126,
+        20.614255900029093,
+        20.17876590002561
+      ],
+      "receiver_goodput_Bps": [
+        7802599.23304872,
+        5049490.536446386,
+        4880221.216910877,
+        4851011.866979824,
+        4955704.451671799
+      ],
+      "jain_goodput_fairness": 0.9582641859170964,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 679031400,
+      "sender_primary_proxy_tcp_up_bytes": 679044361,
+      "relay_tcp_ingress_bytes": 700452983,
+      "relay_tcp_egress_bytes": 700457683,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 20.0,
+      "total_sampled_cpu_seconds": 57.6875,
+      "sender_peak_rss_bytes": 29270016,
+      "sum_process_peak_rss_bytes": 189366272,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24596480,
+          "handles": 241
+        },
+        "sender": {
+          "rss_bytes": 29270016,
+          "handles": 276
+        },
+        "r0": {
+          "rss_bytes": 26947584,
+          "handles": 256
+        },
+        "r1": {
+          "rss_bytes": 26771456,
+          "handles": 241
+        },
+        "r2": {
+          "rss_bytes": 27566080,
+          "handles": 256
+        },
+        "r3": {
+          "rss_bytes": 27127808,
+          "handles": 255
+        },
+        "r4": {
+          "rss_bytes": 27086848,
+          "handles": 250
+        }
+      },
+      "sender_peak_handles": 276,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 34.52412820002064,
+      "receiver_seconds": [
+        13.10897959995782,
+        19.84919269999955,
+        20.223706900025718,
+        20.146031900017988,
+        20.42695150000509
+      ],
+      "receiver_goodput_Bps": [
+        7628358.808363831,
+        5037988.270424835,
+        4944691.915005594,
+        4963756.659191566,
+        4895493.094012344
+      ],
+      "jain_goodput_fairness": 0.9635790157433758,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 679032880,
+      "sender_primary_proxy_tcp_up_bytes": 679045840,
+      "relay_tcp_ingress_bytes": 700452753,
+      "relay_tcp_egress_bytes": 700457445,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 18.734375,
+      "total_sampled_cpu_seconds": 55.875,
+      "sender_peak_rss_bytes": 28672000,
+      "sum_process_peak_rss_bytes": 188993536,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24682496,
+          "handles": 231
+        },
+        "sender": {
+          "rss_bytes": 28672000,
+          "handles": 276
+        },
+        "r0": {
+          "rss_bytes": 27013120,
+          "handles": 255
+        },
+        "r1": {
+          "rss_bytes": 27131904,
+          "handles": 246
+        },
+        "r2": {
+          "rss_bytes": 27136000,
+          "handles": 256
+        },
+        "r3": {
+          "rss_bytes": 27303936,
+          "handles": 239
+        },
+        "r4": {
+          "rss_bytes": 27054080,
+          "handles": 256
+        }
+      },
+      "sender_peak_handles": 276,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 34.81829980004113,
+      "receiver_seconds": [
+        13.111623600008897,
+        20.790069699985906,
+        20.118693199998233,
+        19.963572899985593,
+        20.644439800002147
+      ],
+      "receiver_goodput_Bps": [
+        7626820.52586776,
+        4809988.684168182,
+        4970501.762013488,
+        5009123.391939133,
+        4843919.281354857
+      ],
+      "jain_goodput_fairness": 0.9615711202794467,
+      "sender_payload_bytes": 500000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 679035980,
+      "sender_primary_proxy_tcp_up_bytes": 679048937,
+      "relay_tcp_ingress_bytes": 700455526,
+      "relay_tcp_egress_bytes": 700460217,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 19.421875,
+      "total_sampled_cpu_seconds": 58.1875,
+      "sender_peak_rss_bytes": 28942336,
+      "sum_process_peak_rss_bytes": 189988864,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24932352,
+          "handles": 248
+        },
+        "sender": {
+          "rss_bytes": 28942336,
+          "handles": 276
+        },
+        "r0": {
+          "rss_bytes": 27242496,
+          "handles": 248
+        },
+        "r1": {
+          "rss_bytes": 27426816,
+          "handles": 248
+        },
+        "r2": {
+          "rss_bytes": 26644480,
+          "handles": 249
+        },
+        "r3": {
+          "rss_bytes": 27467776,
+          "handles": 254
+        },
+        "r4": {
+          "rss_bytes": 27332608,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 276,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 10,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 19.466274199949112,
+      "receiver_seconds": [
+        13.129897800041363,
+        5.412043599993922,
+        5.6229388999636285,
+        5.5056026999955066,
+        5.3487624999834225
+      ],
+      "receiver_goodput_Bps": [
+        7616205.51225349,
+        18477308.64550173,
+        17784294.259474676,
+        18163315.70748496,
+        18695913.30710794
+      ],
+      "jain_goodput_fairness": 0.9344525344396021,
+      "sender_payload_bytes": 165364224,
+      "peer_payload_bytes": 334635776,
+      "sender_framed_ciphertext_bytes": 225567611,
+      "sender_primary_proxy_tcp_up_bytes": 225580897,
+      "relay_tcp_ingress_bytes": 708010694,
+      "relay_tcp_egress_bytes": 708021778,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 7.96875,
+      "total_sampled_cpu_seconds": 65.0625,
+      "sender_peak_rss_bytes": 29171712,
+      "sum_process_peak_rss_bytes": 211660800,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26279936,
+          "handles": 294
+        },
+        "sender": {
+          "rss_bytes": 29171712,
+          "handles": 261
+        },
+        "r0": {
+          "rss_bytes": 29507584,
+          "handles": 262
+        },
+        "r1": {
+          "rss_bytes": 32079872,
+          "handles": 262
+        },
+        "r2": {
+          "rss_bytes": 31813632,
+          "handles": 261
+        },
+        "r3": {
+          "rss_bytes": 31285248,
+          "handles": 260
+        },
+        "r4": {
+          "rss_bytes": 31522816,
+          "handles": 266
+        }
+      },
+      "sender_peak_handles": 261,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 31,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 38
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 20.309290200006217,
+      "receiver_seconds": [
+        13.189345699967816,
+        6.165027399954852,
+        6.369877099990845,
+        6.216058399993926,
+        6.076644299959298
+      ],
+      "receiver_goodput_Bps": [
+        7581877.242041204,
+        16220528.071088918,
+        15698890.014713742,
+        16087364.944978269,
+        16456451.137130044
+      ],
+      "jain_goodput_fairness": 0.9465980101132201,
+      "sender_payload_bytes": 171983360,
+      "peer_payload_bytes": 328016640,
+      "sender_framed_ciphertext_bytes": 234544140,
+      "sender_primary_proxy_tcp_up_bytes": 234556698,
+      "relay_tcp_ingress_bytes": 708004564,
+      "relay_tcp_egress_bytes": 708015650,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 6.515625,
+      "total_sampled_cpu_seconds": 61.890625,
+      "sender_peak_rss_bytes": 29409280,
+      "sum_process_peak_rss_bytes": 282910720,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26099712,
+          "handles": 294
+        },
+        "sender": {
+          "rss_bytes": 29409280,
+          "handles": 262
+        },
+        "r0": {
+          "rss_bytes": 29061120,
+          "handles": 253
+        },
+        "r1": {
+          "rss_bytes": 53018624,
+          "handles": 262
+        },
+        "r2": {
+          "rss_bytes": 52166656,
+          "handles": 261
+        },
+        "r3": {
+          "rss_bytes": 44843008,
+          "handles": 261
+        },
+        "r4": {
+          "rss_bytes": 48312320,
+          "handles": 275
+        }
+      },
+      "sender_peak_handles": 262,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 31,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 38
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 5,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 19.597266600001603,
+      "receiver_seconds": [
+        13.14215209998656,
+        5.544638900028076,
+        5.708273400028702,
+        5.554030100000091,
+        5.433654099993873
+      ],
+      "receiver_goodput_Bps": [
+        7609103.839248844,
+        18035439.602657195,
+        17518432.105844334,
+        18004943.83348739,
+        18403821.47257271
+      ],
+      "jain_goodput_fairness": 0.9359789443345256,
+      "sender_payload_bytes": 168796928,
+      "peer_payload_bytes": 331203072,
+      "sender_framed_ciphertext_bytes": 230222679,
+      "sender_primary_proxy_tcp_up_bytes": 230235963,
+      "relay_tcp_ingress_bytes": 707942537,
+      "relay_tcp_egress_bytes": 707953624,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 7.125,
+      "total_sampled_cpu_seconds": 64.21875,
+      "sender_peak_rss_bytes": 29163520,
+      "sum_process_peak_rss_bytes": 212676608,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26034176,
+          "handles": 302
+        },
+        "sender": {
+          "rss_bytes": 29163520,
+          "handles": 261
+        },
+        "r0": {
+          "rss_bytes": 29843456,
+          "handles": 261
+        },
+        "r1": {
+          "rss_bytes": 31956992,
+          "handles": 262
+        },
+        "r2": {
+          "rss_bytes": 32731136,
+          "handles": 255
+        },
+        "r3": {
+          "rss_bytes": 31649792,
+          "handles": 262
+        },
+        "r4": {
+          "rss_bytes": 31297536,
+          "handles": 267
+        }
+      },
+      "sender_peak_handles": 261,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 31,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 38
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 31.160965700051747,
+      "receiver_seconds": [
+        3.453584900009446,
+        27.399018600001,
+        27.146091700007673,
+        27.390878100006375,
+        27.387539500021376,
+        27.384072700049728,
+        27.380571600049734,
+        27.375317500031088,
+        27.37091070000315,
+        27.366110900009517
+      ],
+      "receiver_goodput_Bps": [
+        28955419.627797913,
+        3649765.762048001,
+        3683771.5390157523,
+        3650850.4632415096,
+        3651295.5097672045,
+        3651757.76062771,
+        3652224.703731837,
+        3652925.669259779,
+        3653513.8014238044,
+        3654154.5989264124
+      ],
+      "jain_goodput_fairness": 0.3991005856212069,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 73079,
+      "relay_tcp_ingress_bytes": 1001455349,
+      "relay_tcp_egress_bytes": 1001457457,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 10.046875,
+      "total_sampled_cpu_seconds": 22.046875,
+      "sender_peak_rss_bytes": 32342016,
+      "sum_process_peak_rss_bytes": 350236672,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 27271168,
+          "handles": 316
+        },
+        "sender": {
+          "rss_bytes": 32342016,
+          "handles": 357
+        },
+        "r0": {
+          "rss_bytes": 28991488,
+          "handles": 241
+        },
+        "r1": {
+          "rss_bytes": 28323840,
+          "handles": 252
+        },
+        "r2": {
+          "rss_bytes": 29126656,
+          "handles": 242
+        },
+        "r3": {
+          "rss_bytes": 30588928,
+          "handles": 252
+        },
+        "r4": {
+          "rss_bytes": 28852224,
+          "handles": 255
+        },
+        "r5": {
+          "rss_bytes": 28262400,
+          "handles": 252
+        },
+        "r6": {
+          "rss_bytes": 29859840,
+          "handles": 261
+        },
+        "r7": {
+          "rss_bytes": 28209152,
+          "handles": 252
+        },
+        "r8": {
+          "rss_bytes": 29446144,
+          "handles": 256
+        },
+        "r9": {
+          "rss_bytes": 28962816,
+          "handles": 248
+        }
+      },
+      "sender_peak_handles": 357,
+      "peak_observed_goroutines": 60,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 31.265910000016447,
+      "receiver_seconds": [
+        3.4830011000158265,
+        27.434228099999018,
+        27.430063700012397,
+        27.298521299962886,
+        27.3408017999609,
+        27.378338599985,
+        27.374087599979248,
+        27.407923899998423,
+        27.403349000029266,
+        27.39864990004571
+      ],
+      "receiver_goodput_Bps": [
+        28710872.356470287,
+        3645081.597903736,
+        3645634.9899017843,
+        3663202.079745468,
+        3657537.212392323,
+        3652522.5822159564,
+        3653089.792847591,
+        3648579.89116081,
+        3649189.0097043687,
+        3649814.8764561266
+      ],
+      "jain_goodput_fairness": 0.4015089553484519,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 73108,
+      "relay_tcp_ingress_bytes": 1001455377,
+      "relay_tcp_egress_bytes": 1001457470,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 10.765625,
+      "total_sampled_cpu_seconds": 24.359375,
+      "sender_peak_rss_bytes": 34693120,
+      "sum_process_peak_rss_bytes": 354795520,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26501120,
+          "handles": 293
+        },
+        "sender": {
+          "rss_bytes": 34693120,
+          "handles": 379
+        },
+        "r0": {
+          "rss_bytes": 28430336,
+          "handles": 241
+        },
+        "r1": {
+          "rss_bytes": 29851648,
+          "handles": 250
+        },
+        "r2": {
+          "rss_bytes": 28880896,
+          "handles": 258
+        },
+        "r3": {
+          "rss_bytes": 28217344,
+          "handles": 248
+        },
+        "r4": {
+          "rss_bytes": 30478336,
+          "handles": 256
+        },
+        "r5": {
+          "rss_bytes": 30351360,
+          "handles": 253
+        },
+        "r6": {
+          "rss_bytes": 30048256,
+          "handles": 250
+        },
+        "r7": {
+          "rss_bytes": 28499968,
+          "handles": 256
+        },
+        "r8": {
+          "rss_bytes": 29077504,
+          "handles": 254
+        },
+        "r9": {
+          "rss_bytes": 29765632,
+          "handles": 255
+        }
+      },
+      "sender_peak_handles": 379,
+      "peak_observed_goroutines": 60,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 31.114880900015123,
+      "receiver_seconds": [
+        3.3878225999651477,
+        27.333632300025783,
+        27.082315399951767,
+        27.283503599988762,
+        27.371389000036288,
+        27.36765050003305,
+        27.363919800031,
+        27.357976100000087,
+        27.344581100041978,
+        27.338427800044883
+      ],
+      "receiver_goodput_Bps": [
+        29517484.180260427,
+        3658496.5694407793,
+        3692446.473767088,
+        3665218.42158282,
+        3653449.958270931,
+        3653949.0300740004,
+        3654447.196555762,
+        3655241.149216432,
+        3657031.7034348897,
+        3657854.8236718946
+      ],
+      "jain_goodput_fairness": 0.39338054399880773,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 73096,
+      "relay_tcp_ingress_bytes": 1001455370,
+      "relay_tcp_egress_bytes": 1001457477,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 11.21875,
+      "total_sampled_cpu_seconds": 29.578125,
+      "sender_peak_rss_bytes": 33046528,
+      "sum_process_peak_rss_bytes": 354840576,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26648576,
+          "handles": 293
+        },
+        "sender": {
+          "rss_bytes": 33046528,
+          "handles": 369
+        },
+        "r0": {
+          "rss_bytes": 29102080,
+          "handles": 241
+        },
+        "r1": {
+          "rss_bytes": 29810688,
+          "handles": 250
+        },
+        "r2": {
+          "rss_bytes": 29650944,
+          "handles": 249
+        },
+        "r3": {
+          "rss_bytes": 29184000,
+          "handles": 252
+        },
+        "r4": {
+          "rss_bytes": 29863936,
+          "handles": 251
+        },
+        "r5": {
+          "rss_bytes": 29638656,
+          "handles": 252
+        },
+        "r6": {
+          "rss_bytes": 29814784,
+          "handles": 250
+        },
+        "r7": {
+          "rss_bytes": 29110272,
+          "handles": 250
+        },
+        "r8": {
+          "rss_bytes": 29159424,
+          "handles": 250
+        },
+        "r9": {
+          "rss_bytes": 29810688,
+          "handles": 248
+        }
+      },
+      "sender_peak_handles": 369,
+      "peak_observed_goroutines": 60,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 39.45596050005406,
+      "receiver_seconds": [
+        7.095067300018854,
+        32.014010600047186,
+        32.008683400054,
+        31.838767200009897,
+        31.659201000002213,
+        31.78569079999579,
+        31.69100619998062,
+        31.45460009999806,
+        31.538497300003655,
+        31.96544120000908
+      ],
+      "receiver_goodput_Bps": [
+        14094299.00682327,
+        3123632.3761276137,
+        3124152.241757976,
+        3140825.1259165877,
+        3158639.411019659,
+        3146069.7402874515,
+        3155469.3899261914,
+        3179185.2283000783,
+        3170728.112020366,
+        3128378.531498936
+      ],
+      "jain_goodput_fairness": 0.6252628891372393,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 77025,
+      "relay_tcp_ingress_bytes": 109940,
+      "relay_tcp_egress_bytes": 118997,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 74.203125,
+      "total_sampled_cpu_seconds": 160.21875,
+      "sender_peak_rss_bytes": 80846848,
+      "sum_process_peak_rss_bytes": 513613824,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26316800,
+          "handles": 275
+        },
+        "tls-derp": {
+          "rss_bytes": 20766720,
+          "handles": 238
+        },
+        "sender": {
+          "rss_bytes": 80846848,
+          "handles": 523
+        },
+        "r0": {
+          "rss_bytes": 39243776,
+          "handles": 359
+        },
+        "r1": {
+          "rss_bytes": 38658048,
+          "handles": 349
+        },
+        "r2": {
+          "rss_bytes": 38191104,
+          "handles": 349
+        },
+        "r3": {
+          "rss_bytes": 38510592,
+          "handles": 345
+        },
+        "r4": {
+          "rss_bytes": 38289408,
+          "handles": 356
+        },
+        "r5": {
+          "rss_bytes": 38907904,
+          "handles": 357
+        },
+        "r6": {
+          "rss_bytes": 38563840,
+          "handles": 353
+        },
+        "r7": {
+          "rss_bytes": 38637568,
+          "handles": 357
+        },
+        "r8": {
+          "rss_bytes": 37793792,
+          "handles": 352
+        },
+        "r9": {
+          "rss_bytes": 38887424,
+          "handles": 350
+        }
+      },
+      "sender_peak_handles": 523,
+      "peak_observed_goroutines": 1022,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 39.519573399971705,
+      "receiver_seconds": [
+        7.091128699947149,
+        31.865909700049087,
+        32.02992230001837,
+        32.013138799986336,
+        31.617999900016002,
+        31.612724899954628,
+        31.65310540003702,
+        31.602111999993213,
+        31.986186099995393,
+        31.59054239996476
+      ],
+      "receiver_goodput_Bps": [
+        14102127.352553243,
+        3138149.8579921587,
+        3122080.6302094166,
+        3123717.440666664,
+        3162755.402499365,
+        3163283.1499490105,
+        3159247.686322842,
+        3164345.471594477,
+        3126349.5962719484,
+        3165504.3694378464
+      ],
+      "jain_goodput_fairness": 0.6249889334323109,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 77014,
+      "relay_tcp_ingress_bytes": 109991,
+      "relay_tcp_egress_bytes": 119049,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 74.109375,
+      "total_sampled_cpu_seconds": 162.28125,
+      "sender_peak_rss_bytes": 78721024,
+      "sum_process_peak_rss_bytes": 513617920,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 27295744,
+          "handles": 275
+        },
+        "tls-derp": {
+          "rss_bytes": 20111360,
+          "handles": 228
+        },
+        "sender": {
+          "rss_bytes": 78721024,
+          "handles": 505
+        },
+        "r0": {
+          "rss_bytes": 39415808,
+          "handles": 363
+        },
+        "r1": {
+          "rss_bytes": 38580224,
+          "handles": 343
+        },
+        "r2": {
+          "rss_bytes": 39469056,
+          "handles": 340
+        },
+        "r3": {
+          "rss_bytes": 38785024,
+          "handles": 350
+        },
+        "r4": {
+          "rss_bytes": 38531072,
+          "handles": 350
+        },
+        "r5": {
+          "rss_bytes": 38682624,
+          "handles": 347
+        },
+        "r6": {
+          "rss_bytes": 38805504,
+          "handles": 346
+        },
+        "r7": {
+          "rss_bytes": 38195200,
+          "handles": 349
+        },
+        "r8": {
+          "rss_bytes": 38539264,
+          "handles": 348
+        },
+        "r9": {
+          "rss_bytes": 38486016,
+          "handles": 352
+        }
+      },
+      "sender_peak_handles": 505,
+      "peak_observed_goroutines": 1022,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 39.287720199965406,
+      "receiver_seconds": [
+        7.101713500043843,
+        31.796845600008965,
+        30.922302899998613,
+        31.439702400006354,
+        31.434962500003166,
+        31.816573499992955,
+        31.809413099952508,
+        31.762717400037218,
+        31.797599599987734,
+        31.693519600026775
+      ],
+      "receiver_goodput_Bps": [
+        14081108.735149994,
+        3144966.0528581426,
+        3233911.7925141496,
+        3180691.684918105,
+        3181171.2834074455,
+        3143016.013337267,
+        3143723.5162364347,
+        3148345.2357222694,
+        3144891.4779101303,
+        3155219.150854912
+      ],
+      "jain_goodput_fairness": 0.6280204794333971,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1001342880,
+      "sender_primary_proxy_tcp_up_bytes": 76971,
+      "relay_tcp_ingress_bytes": 109895,
+      "relay_tcp_egress_bytes": 118952,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 76.40625,
+      "total_sampled_cpu_seconds": 168.53125,
+      "sender_peak_rss_bytes": 74317824,
+      "sum_process_peak_rss_bytes": 505954304,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26062848,
+          "handles": 267
+        },
+        "tls-derp": {
+          "rss_bytes": 19124224,
+          "handles": 198
+        },
+        "sender": {
+          "rss_bytes": 74317824,
+          "handles": 490
+        },
+        "r0": {
+          "rss_bytes": 38809600,
+          "handles": 344
+        },
+        "r1": {
+          "rss_bytes": 38838272,
+          "handles": 355
+        },
+        "r2": {
+          "rss_bytes": 38518784,
+          "handles": 355
+        },
+        "r3": {
+          "rss_bytes": 37998592,
+          "handles": 359
+        },
+        "r4": {
+          "rss_bytes": 39419904,
+          "handles": 360
+        },
+        "r5": {
+          "rss_bytes": 38748160,
+          "handles": 361
+        },
+        "r6": {
+          "rss_bytes": 38711296,
+          "handles": 351
+        },
+        "r7": {
+          "rss_bytes": 38248448,
+          "handles": 347
+        },
+        "r8": {
+          "rss_bytes": 38248448,
+          "handles": 348
+        },
+        "r9": {
+          "rss_bytes": 38907904,
+          "handles": 356
+        }
+      },
+      "sender_peak_handles": 490,
+      "peak_observed_goroutines": 1033,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 49.023167599982116,
+      "receiver_seconds": [
+        13.744109600025695,
+        32.06012939999346,
+        33.37556769995717,
+        33.44571070000529,
+        33.45657569996547,
+        33.80111689999467,
+        33.99672160000773,
+        33.33846210001502,
+        33.119046100007836,
+        33.34423500002595
+      ],
+      "receiver_goodput_Bps": [
+        7275844.191450063,
+        3119139.001354761,
+        2996203.71701208,
+        2989920.0198482904,
+        2988949.0453771455,
+        2958482.120453711,
+        2941460.0965517,
+        2999538.482009191,
+        3019410.634534439,
+        2999019.170777863
+      ],
+      "jain_goodput_fairness": 0.8771613471826922,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1358471733,
+      "sender_primary_proxy_tcp_up_bytes": 1358496755,
+      "relay_tcp_ingress_bytes": 1401545100,
+      "relay_tcp_egress_bytes": 1401554163,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 41.734375,
+      "total_sampled_cpu_seconds": 134.84375,
+      "sender_peak_rss_bytes": 32714752,
+      "sum_process_peak_rss_bytes": 329854976,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24547328,
+          "handles": 259
+        },
+        "sender": {
+          "rss_bytes": 32714752,
+          "handles": 282
+        },
+        "r0": {
+          "rss_bytes": 27340800,
+          "handles": 263
+        },
+        "r1": {
+          "rss_bytes": 26816512,
+          "handles": 240
+        },
+        "r2": {
+          "rss_bytes": 26742784,
+          "handles": 240
+        },
+        "r3": {
+          "rss_bytes": 27295744,
+          "handles": 248
+        },
+        "r4": {
+          "rss_bytes": 27213824,
+          "handles": 247
+        },
+        "r5": {
+          "rss_bytes": 27222016,
+          "handles": 240
+        },
+        "r6": {
+          "rss_bytes": 27082752,
+          "handles": 240
+        },
+        "r7": {
+          "rss_bytes": 28045312,
+          "handles": 248
+        },
+        "r8": {
+          "rss_bytes": 27463680,
+          "handles": 240
+        },
+        "r9": {
+          "rss_bytes": 27369472,
+          "handles": 248
+        }
+      },
+      "sender_peak_handles": 282,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 49.202214399992954,
+      "receiver_seconds": [
+        13.60884729999816,
+        32.8719385000295,
+        33.22484069998609,
+        33.622976600017864,
+        33.78213380003581,
+        33.710015399963595,
+        34.2812042000005,
+        33.763844900007825,
+        33.55306599999312,
+        33.141999099985696
+      ],
+      "receiver_goodput_Bps": [
+        7348160.92763518,
+        3042108.392844257,
+        3009796.2215373954,
+        2974156.6664251513,
+        2960144.5720368912,
+        2966477.4344810294,
+        2917050.3876289893,
+        2961747.9968928783,
+        2980353.568881619,
+        3017319.4953723582
+      ],
+      "jain_goodput_fairness": 0.8718078344772836,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1358476348,
+      "sender_primary_proxy_tcp_up_bytes": 1358501377,
+      "relay_tcp_ingress_bytes": 1401548981,
+      "relay_tcp_egress_bytes": 1401558040,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 43.765625,
+      "total_sampled_cpu_seconds": 133.640625,
+      "sender_peak_rss_bytes": 32243712,
+      "sum_process_peak_rss_bytes": 329375744,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24838144,
+          "handles": 259
+        },
+        "sender": {
+          "rss_bytes": 32243712,
+          "handles": 282
+        },
+        "r0": {
+          "rss_bytes": 27090944,
+          "handles": 257
+        },
+        "r1": {
+          "rss_bytes": 27054080,
+          "handles": 241
+        },
+        "r2": {
+          "rss_bytes": 26824704,
+          "handles": 240
+        },
+        "r3": {
+          "rss_bytes": 27353088,
+          "handles": 240
+        },
+        "r4": {
+          "rss_bytes": 27238400,
+          "handles": 247
+        },
+        "r5": {
+          "rss_bytes": 27631616,
+          "handles": 240
+        },
+        "r6": {
+          "rss_bytes": 27017216,
+          "handles": 241
+        },
+        "r7": {
+          "rss_bytes": 27324416,
+          "handles": 248
+        },
+        "r8": {
+          "rss_bytes": 27365376,
+          "handles": 241
+        },
+        "r9": {
+          "rss_bytes": 27394048,
+          "handles": 247
+        }
+      },
+      "sender_peak_handles": 282,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 49.25441449997015,
+      "receiver_seconds": [
+        13.802368799981195,
+        31.974187100015115,
+        33.07586830004584,
+        33.33902820001822,
+        33.919613000005484,
+        33.514544300036505,
+        33.68328210001346,
+        33.56518470001174,
+        33.49210100003984,
+        33.59187699999893
+      ],
+      "receiver_goodput_Bps": [
+        7245133.168745371,
+        3127522.8260596725,
+        3023352.2244331045,
+        2999487.5495484704,
+        2948146.843538098,
+        2983779.1946313614,
+        2968831.8288899777,
+        2979277.5131061627,
+        2985778.6467287033,
+        2976910.1619419237
+      ],
+      "jain_goodput_fairness": 0.8782759276147153,
+      "sender_payload_bytes": 1000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 1358465950,
+      "sender_primary_proxy_tcp_up_bytes": 1358490976,
+      "relay_tcp_ingress_bytes": 1401542761,
+      "relay_tcp_egress_bytes": 1401551821,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 47.0,
+      "total_sampled_cpu_seconds": 143.6875,
+      "sender_peak_rss_bytes": 32501760,
+      "sum_process_peak_rss_bytes": 330104832,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 25006080,
+          "handles": 251
+        },
+        "sender": {
+          "rss_bytes": 32501760,
+          "handles": 282
+        },
+        "r0": {
+          "rss_bytes": 27398144,
+          "handles": 248
+        },
+        "r1": {
+          "rss_bytes": 26710016,
+          "handles": 248
+        },
+        "r2": {
+          "rss_bytes": 26988544,
+          "handles": 248
+        },
+        "r3": {
+          "rss_bytes": 27062272,
+          "handles": 248
+        },
+        "r4": {
+          "rss_bytes": 27410432,
+          "handles": 240
+        },
+        "r5": {
+          "rss_bytes": 27541504,
+          "handles": 240
+        },
+        "r6": {
+          "rss_bytes": 27262976,
+          "handles": 249
+        },
+        "r7": {
+          "rss_bytes": 27762688,
+          "handles": 241
+        },
+        "r8": {
+          "rss_bytes": 27172864,
+          "handles": 248
+        },
+        "r9": {
+          "rss_bytes": 27287552,
+          "handles": 240
+        }
+      },
+      "sender_peak_handles": 282,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 20,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 26.193662100005895,
+      "receiver_seconds": [
+        13.866061600041576,
+        10.933407299977262,
+        10.522537100012414,
+        10.828502699965611,
+        10.692721800005529,
+        10.127718199975789,
+        10.532858499966096,
+        10.51834609999787,
+        10.11896870000055,
+        10.265329400019255
+      ],
+      "receiver_goodput_Bps": [
+        7211853.14795516,
+        9146279.586621452,
+        9503411.491880795,
+        9234887.109583264,
+        9352155.781322982,
+        9873892.423294228,
+        9494098.871671151,
+        9507198.094576888,
+        9882430.014828937,
+        9741528.605970738
+      ],
+      "jain_goodput_fairness": 0.99381553705653,
+      "sender_payload_bytes": 270296320,
+      "peer_payload_bytes": 730129664,
+      "sender_framed_ciphertext_bytes": 369450363,
+      "sender_primary_proxy_tcp_up_bytes": 369477414,
+      "relay_tcp_ingress_bytes": 1419965437,
+      "relay_tcp_egress_bytes": 1419992350,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 12.140625,
+      "total_sampled_cpu_seconds": 121.40625,
+      "sender_peak_rss_bytes": 53141504,
+      "sum_process_peak_rss_bytes": 833748992,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 30937088,
+          "handles": 340
+        },
+        "sender": {
+          "rss_bytes": 53141504,
+          "handles": 274
+        },
+        "r0": {
+          "rss_bytes": 36835328,
+          "handles": 261
+        },
+        "r1": {
+          "rss_bytes": 74055680,
+          "handles": 254
+        },
+        "r2": {
+          "rss_bytes": 68591616,
+          "handles": 255
+        },
+        "r3": {
+          "rss_bytes": 83927040,
+          "handles": 267
+        },
+        "r4": {
+          "rss_bytes": 66498560,
+          "handles": 269
+        },
+        "r5": {
+          "rss_bytes": 98701312,
+          "handles": 265
+        },
+        "r6": {
+          "rss_bytes": 82542592,
+          "handles": 253
+        },
+        "r7": {
+          "rss_bytes": 79265792,
+          "handles": 246
+        },
+        "r8": {
+          "rss_bytes": 78520320,
+          "handles": 254
+        },
+        "r9": {
+          "rss_bytes": 80732160,
+          "handles": 258
+        }
+      },
+      "sender_peak_handles": 274,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 61,
+      "retries": 20,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 68
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 26.208862599974964,
+      "receiver_seconds": [
+        13.656413300021086,
+        11.054965999966953,
+        11.275727599975653,
+        11.301391999993939,
+        11.447728600003757,
+        10.476932000019588,
+        10.372509200009517,
+        11.002723799960222,
+        10.644304500019643,
+        10.55031500000041
+      ],
+      "receiver_goodput_Bps": [
+        7322566.899747066,
+        9045708.507859629,
+        8868607.290603219,
+        8848467.516218677,
+        8735357.335425228,
+        9544778.948628573,
+        9640868.768755417,
+        9088658.573830739,
+        9394695.538803447,
+        9478389.981720557
+      ],
+      "jain_goodput_fairness": 0.995050684799828,
+      "sender_payload_bytes": 265340416,
+      "peer_payload_bytes": 735020032,
+      "sender_framed_ciphertext_bytes": 362750898,
+      "sender_primary_proxy_tcp_up_bytes": 362776233,
+      "relay_tcp_ingress_bytes": 1420090654,
+      "relay_tcp_egress_bytes": 1420118495,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 10.875,
+      "total_sampled_cpu_seconds": 119.75,
+      "sender_peak_rss_bytes": 58417152,
+      "sum_process_peak_rss_bytes": 850546688,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 30953472,
+          "handles": 340
+        },
+        "sender": {
+          "rss_bytes": 58417152,
+          "handles": 273
+        },
+        "r0": {
+          "rss_bytes": 35786752,
+          "handles": 261
+        },
+        "r1": {
+          "rss_bytes": 80052224,
+          "handles": 254
+        },
+        "r2": {
+          "rss_bytes": 67768320,
+          "handles": 254
+        },
+        "r3": {
+          "rss_bytes": 72982528,
+          "handles": 246
+        },
+        "r4": {
+          "rss_bytes": 79376384,
+          "handles": 254
+        },
+        "r5": {
+          "rss_bytes": 95084544,
+          "handles": 262
+        },
+        "r6": {
+          "rss_bytes": 70471680,
+          "handles": 253
+        },
+        "r7": {
+          "rss_bytes": 82444288,
+          "handles": 253
+        },
+        "r8": {
+          "rss_bytes": 76382208,
+          "handles": 267
+        },
+        "r9": {
+          "rss_bytes": 100827136,
+          "handles": 246
+        }
+      },
+      "sender_peak_handles": 273,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 61,
+      "retries": 17,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 68
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 10,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 25.61763410002459,
+      "receiver_seconds": [
+        14.475927399995271,
+        10.059503399999812,
+        9.564271399984136,
+        9.443656200019177,
+        9.706034300033934,
+        9.622246199985966,
+        9.875600199971814,
+        9.67394950002199,
+        9.460736699984409,
+        9.192568600003142
+      ],
+      "receiver_goodput_Bps": [
+        6908020.276478636,
+        9940848.571113547,
+        10455579.501870457,
+        10589119.074431885,
+        10302869.010018889,
+        10392583.802329423,
+        10125966.82480984,
+        10337039.696121288,
+        10570001.3826793,
+        10878352.324720843
+      ],
+      "jain_goodput_fairness": 0.9886793676621268,
+      "sender_payload_bytes": 261472768,
+      "peer_payload_bytes": 738887680,
+      "sender_framed_ciphertext_bytes": 357477635,
+      "sender_primary_proxy_tcp_up_bytes": 357502963,
+      "relay_tcp_ingress_bytes": 1419743197,
+      "relay_tcp_egress_bytes": 1419771024,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 11.25,
+      "total_sampled_cpu_seconds": 119.640625,
+      "sender_peak_rss_bytes": 46497792,
+      "sum_process_peak_rss_bytes": 740098048,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 31514624,
+          "handles": 332
+        },
+        "sender": {
+          "rss_bytes": 46497792,
+          "handles": 266
+        },
+        "r0": {
+          "rss_bytes": 32210944,
+          "handles": 253
+        },
+        "r1": {
+          "rss_bytes": 69636096,
+          "handles": 253
+        },
+        "r2": {
+          "rss_bytes": 57593856,
+          "handles": 254
+        },
+        "r3": {
+          "rss_bytes": 73465856,
+          "handles": 254
+        },
+        "r4": {
+          "rss_bytes": 58396672,
+          "handles": 253
+        },
+        "r5": {
+          "rss_bytes": 63852544,
+          "handles": 253
+        },
+        "r6": {
+          "rss_bytes": 71909376,
+          "handles": 254
+        },
+        "r7": {
+          "rss_bytes": 70688768,
+          "handles": 252
+        },
+        "r8": {
+          "rss_bytes": 95301632,
+          "handles": 258
+        },
+        "r9": {
+          "rss_bytes": 69029888,
+          "handles": 258
+        }
+      },
+      "sender_peak_handles": 266,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 61,
+      "retries": 17,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 68
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 61.27478490001522,
+      "receiver_seconds": [
+        3.4074226999655366,
+        57.251272100023925,
+        57.245109600014985,
+        56.7011878999765,
+        57.339674399991054,
+        56.73720510001294,
+        57.07295810000505,
+        57.42164969997248,
+        57.474153999995906,
+        57.41255980002461,
+        57.50393239996629,
+        57.45447250001598,
+        57.44718080002349,
+        57.44109400000889,
+        57.43282519996865,
+        57.42470740003046,
+        57.457062000001315,
+        57.45143159996951,
+        57.444404700014275,
+        57.43838989996584
+      ],
+      "receiver_goodput_Bps": [
+        29347694.373525016,
+        1746686.0793117331,
+        1746874.1120197598,
+        1763631.4811676359,
+        1743993.160868308,
+        1762511.9147784244,
+        1752143.2799186055,
+        1741503.4315889382,
+        1739912.5178946892,
+        1741779.1568310657,
+        1739011.5045429245,
+        1740508.539173729,
+        1740729.4597815862,
+        1740913.917830056,
+        1741164.5631539398,
+        1741410.701553648,
+        1740430.0971740899,
+        1740600.6641626153,
+        1740813.5835373215,
+        1740995.8770459802
+      ],
+      "jain_goodput_fairness": 0.2124560740350912,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 145280,
+      "relay_tcp_ingress_bytes": 2002909809,
+      "relay_tcp_egress_bytes": 2002913689,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 11.5,
+      "total_sampled_cpu_seconds": 47.53125,
+      "sender_peak_rss_bytes": 41238528,
+      "sum_process_peak_rss_bytes": 650043392,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 29958144,
+          "handles": 349
+        },
+        "sender": {
+          "rss_bytes": 41238528,
+          "handles": 483
+        },
+        "r0": {
+          "rss_bytes": 28868608,
+          "handles": 239
+        },
+        "r1": {
+          "rss_bytes": 29106176,
+          "handles": 245
+        },
+        "r2": {
+          "rss_bytes": 27910144,
+          "handles": 256
+        },
+        "r3": {
+          "rss_bytes": 28520448,
+          "handles": 251
+        },
+        "r4": {
+          "rss_bytes": 29069312,
+          "handles": 253
+        },
+        "r5": {
+          "rss_bytes": 28667904,
+          "handles": 245
+        },
+        "r6": {
+          "rss_bytes": 27955200,
+          "handles": 251
+        },
+        "r7": {
+          "rss_bytes": 28999680,
+          "handles": 261
+        },
+        "r8": {
+          "rss_bytes": 28696576,
+          "handles": 256
+        },
+        "r9": {
+          "rss_bytes": 29585408,
+          "handles": 245
+        },
+        "r10": {
+          "rss_bytes": 28553216,
+          "handles": 261
+        },
+        "r11": {
+          "rss_bytes": 28528640,
+          "handles": 259
+        },
+        "r12": {
+          "rss_bytes": 28491776,
+          "handles": 251
+        },
+        "r13": {
+          "rss_bytes": 28733440,
+          "handles": 253
+        },
+        "r14": {
+          "rss_bytes": 28180480,
+          "handles": 253
+        },
+        "r15": {
+          "rss_bytes": 29675520,
+          "handles": 251
+        },
+        "r16": {
+          "rss_bytes": 28475392,
+          "handles": 253
+        },
+        "r17": {
+          "rss_bytes": 30453760,
+          "handles": 259
+        },
+        "r18": {
+          "rss_bytes": 30011392,
+          "handles": 245
+        },
+        "r19": {
+          "rss_bytes": 30363648,
+          "handles": 253
+        }
+      },
+      "sender_peak_handles": 483,
+      "peak_observed_goroutines": 125,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 61.39635080000153,
+      "receiver_seconds": [
+        3.4146956999902613,
+        57.105559299991,
+        56.866570300015155,
+        56.90963120001834,
+        57.61549820000073,
+        56.90049500000896,
+        57.539765499997884,
+        57.53420609998284,
+        57.528141400020104,
+        57.474937599967234,
+        57.51601759996265,
+        57.117375800036825,
+        57.567028200021014,
+        57.44544430001406,
+        57.5530164000229,
+        57.5469044999918,
+        57.53886520001106,
+        57.532235599996056,
+        57.52628500002902,
+        57.51868269999977
+      ],
+      "receiver_goodput_Bps": [
+        29285186.378477357,
+        1751142.9924829712,
+        1758502.3938039981,
+        1757171.8159362765,
+        1735644.1083416464,
+        1757453.955365138,
+        1737928.5287494555,
+        1738096.4608466167,
+        1738279.6934921497,
+        1739888.79633089,
+        1738646.10542968,
+        1750780.7142627083,
+        1737105.4773323091,
+        1740782.0797370963,
+        1737528.391300099,
+        1737712.9294593814,
+        1737955.7217958616,
+        1738155.9912823352,
+        1738335.7885868964,
+        1738565.5461125572
+      ],
+      "jain_goodput_fairness": 0.21266421614482345,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 145295,
+      "relay_tcp_ingress_bytes": 2002909904,
+      "relay_tcp_egress_bytes": 2002913785,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 22.46875,
+      "total_sampled_cpu_seconds": 54.484375,
+      "sender_peak_rss_bytes": 38322176,
+      "sum_process_peak_rss_bytes": 659275776,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 30412800,
+          "handles": 341
+        },
+        "sender": {
+          "rss_bytes": 38322176,
+          "handles": 467
+        },
+        "r0": {
+          "rss_bytes": 29634560,
+          "handles": 249
+        },
+        "r1": {
+          "rss_bytes": 27668480,
+          "handles": 253
+        },
+        "r2": {
+          "rss_bytes": 30326784,
+          "handles": 253
+        },
+        "r3": {
+          "rss_bytes": 29523968,
+          "handles": 251
+        },
+        "r4": {
+          "rss_bytes": 28307456,
+          "handles": 261
+        },
+        "r5": {
+          "rss_bytes": 30289920,
+          "handles": 245
+        },
+        "r6": {
+          "rss_bytes": 29319168,
+          "handles": 259
+        },
+        "r7": {
+          "rss_bytes": 29700096,
+          "handles": 253
+        },
+        "r8": {
+          "rss_bytes": 29908992,
+          "handles": 260
+        },
+        "r9": {
+          "rss_bytes": 30121984,
+          "handles": 251
+        },
+        "r10": {
+          "rss_bytes": 29634560,
+          "handles": 269
+        },
+        "r11": {
+          "rss_bytes": 30171136,
+          "handles": 253
+        },
+        "r12": {
+          "rss_bytes": 28856320,
+          "handles": 254
+        },
+        "r13": {
+          "rss_bytes": 30089216,
+          "handles": 261
+        },
+        "r14": {
+          "rss_bytes": 30199808,
+          "handles": 253
+        },
+        "r15": {
+          "rss_bytes": 29765632,
+          "handles": 259
+        },
+        "r16": {
+          "rss_bytes": 28872704,
+          "handles": 251
+        },
+        "r17": {
+          "rss_bytes": 29966336,
+          "handles": 257
+        },
+        "r18": {
+          "rss_bytes": 29589504,
+          "handles": 261
+        },
+        "r19": {
+          "rss_bytes": 28594176,
+          "handles": 253
+        }
+      },
+      "sender_peak_handles": 467,
+      "peak_observed_goroutines": 127,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 61.358059799997136,
+      "receiver_seconds": [
+        3.4099172999849543,
+        57.144845900009386,
+        56.793479899992235,
+        56.931057500012685,
+        57.080488400009926,
+        57.521558700012974,
+        57.56895409995923,
+        57.56382149999263,
+        57.10772009997163,
+        57.55202950001694,
+        57.545624600024894,
+        57.486754299956374,
+        57.480910199985374,
+        57.52718550001737,
+        57.52011590002803,
+        57.54049240000313,
+        57.53126929997234,
+        57.523233099957,
+        57.47230899997521,
+        57.466354299976956
+      ],
+      "receiver_goodput_Bps": [
+        29326224.42205306,
+        1749939.0964318546,
+        1760765.4994215923,
+        1756510.4951717737,
+        1751912.129749447,
+        1738478.620190406,
+        1737047.3645633042,
+        1737202.2460324808,
+        1751076.734020234,
+        1737558.1863706573,
+        1737751.5787700173,
+        1739531.1531803752,
+        1739708.0117918078,
+        1738308.5776023201,
+        1738522.2271423007,
+        1737906.5737712483,
+        1738185.185496126,
+        1738428.0161414426,
+        1739968.3732916166,
+        1740148.6699155387
+      ],
+      "jain_goodput_fairness": 0.21238160114309707,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 145242,
+      "relay_tcp_ingress_bytes": 2002909788,
+      "relay_tcp_egress_bytes": 2002913604,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 21.328125,
+      "total_sampled_cpu_seconds": 53.453125,
+      "sender_peak_rss_bytes": 37937152,
+      "sum_process_peak_rss_bytes": 648593408,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 28946432,
+          "handles": 341
+        },
+        "sender": {
+          "rss_bytes": 37937152,
+          "handles": 477
+        },
+        "r0": {
+          "rss_bytes": 29249536,
+          "handles": 250
+        },
+        "r1": {
+          "rss_bytes": 29638656,
+          "handles": 253
+        },
+        "r2": {
+          "rss_bytes": 29007872,
+          "handles": 257
+        },
+        "r3": {
+          "rss_bytes": 30068736,
+          "handles": 251
+        },
+        "r4": {
+          "rss_bytes": 29831168,
+          "handles": 259
+        },
+        "r5": {
+          "rss_bytes": 29171712,
+          "handles": 252
+        },
+        "r6": {
+          "rss_bytes": 28692480,
+          "handles": 253
+        },
+        "r7": {
+          "rss_bytes": 29958144,
+          "handles": 249
+        },
+        "r8": {
+          "rss_bytes": 29380608,
+          "handles": 259
+        },
+        "r9": {
+          "rss_bytes": 28192768,
+          "handles": 254
+        },
+        "r10": {
+          "rss_bytes": 29372416,
+          "handles": 249
+        },
+        "r11": {
+          "rss_bytes": 28667904,
+          "handles": 257
+        },
+        "r12": {
+          "rss_bytes": 28512256,
+          "handles": 253
+        },
+        "r13": {
+          "rss_bytes": 28069888,
+          "handles": 259
+        },
+        "r14": {
+          "rss_bytes": 28147712,
+          "handles": 259
+        },
+        "r15": {
+          "rss_bytes": 28106752,
+          "handles": 258
+        },
+        "r16": {
+          "rss_bytes": 30367744,
+          "handles": 258
+        },
+        "r17": {
+          "rss_bytes": 28401664,
+          "handles": 250
+        },
+        "r18": {
+          "rss_bytes": 29859840,
+          "handles": 261
+        },
+        "r19": {
+          "rss_bytes": 29011968,
+          "handles": 251
+        }
+      },
+      "sender_peak_handles": 477,
+      "peak_observed_goroutines": 123,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 70.11500389996218,
+      "receiver_seconds": [
+        7.087536100007128,
+        61.84072949999245,
+        56.71472069999436,
+        60.74881349998759,
+        62.296080100000836,
+        61.968569300021045,
+        62.174912499962375,
+        62.278166500036605,
+        60.510537300026044,
+        62.0507841000217,
+        62.256891300028656,
+        62.581446600030176,
+        62.637887399992906,
+        62.1826643999666,
+        62.22542080003768,
+        62.164944700023625,
+        62.60203939996427,
+        62.5920141999959,
+        62.137170400004834,
+        62.180896800011396
+      ],
+      "receiver_goodput_Bps": [
+        14109275.577432252,
+        1617057.2502708302,
+        1763210.657934351,
+        1646122.6851783767,
+        1605237.4377244108,
+        1613721.2966116685,
+        1608365.7536319091,
+        1605699.1658535937,
+        1652604.7274076503,
+        1611583.180621968,
+        1606247.8853638805,
+        1597917.6806045864,
+        1596477.8531150036,
+        1608165.249349684,
+        1607060.2450620863,
+        1608623.646052435,
+        1597392.0491807025,
+        1597647.8993067225,
+        1609342.674541746,
+        1608210.9642391275
+      ],
+      "jain_goodput_fairness": 0.40444463524492463,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 153150,
+      "relay_tcp_ingress_bytes": 218992,
+      "relay_tcp_egress_bytes": 236764,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 157.65625,
+      "total_sampled_cpu_seconds": 338.828125,
+      "sender_peak_rss_bytes": 115736576,
+      "sum_process_peak_rss_bytes": 948527104,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 31678464,
+          "handles": 303
+        },
+        "tls-derp": {
+          "rss_bytes": 20258816,
+          "handles": 231
+        },
+        "sender": {
+          "rss_bytes": 115736576,
+          "handles": 715
+        },
+        "r0": {
+          "rss_bytes": 38858752,
+          "handles": 351
+        },
+        "r1": {
+          "rss_bytes": 38445056,
+          "handles": 357
+        },
+        "r2": {
+          "rss_bytes": 39620608,
+          "handles": 359
+        },
+        "r3": {
+          "rss_bytes": 38436864,
+          "handles": 367
+        },
+        "r4": {
+          "rss_bytes": 38539264,
+          "handles": 359
+        },
+        "r5": {
+          "rss_bytes": 38948864,
+          "handles": 341
+        },
+        "r6": {
+          "rss_bytes": 38993920,
+          "handles": 352
+        },
+        "r7": {
+          "rss_bytes": 38846464,
+          "handles": 357
+        },
+        "r8": {
+          "rss_bytes": 39088128,
+          "handles": 362
+        },
+        "r9": {
+          "rss_bytes": 39157760,
+          "handles": 357
+        },
+        "r10": {
+          "rss_bytes": 39358464,
+          "handles": 344
+        },
+        "r11": {
+          "rss_bytes": 38936576,
+          "handles": 347
+        },
+        "r12": {
+          "rss_bytes": 39129088,
+          "handles": 355
+        },
+        "r13": {
+          "rss_bytes": 38678528,
+          "handles": 353
+        },
+        "r14": {
+          "rss_bytes": 38797312,
+          "handles": 352
+        },
+        "r15": {
+          "rss_bytes": 38842368,
+          "handles": 355
+        },
+        "r16": {
+          "rss_bytes": 39391232,
+          "handles": 342
+        },
+        "r17": {
+          "rss_bytes": 40017920,
+          "handles": 361
+        },
+        "r18": {
+          "rss_bytes": 39563264,
+          "handles": 346
+        },
+        "r19": {
+          "rss_bytes": 39202816,
+          "handles": 359
+        }
+      },
+      "sender_peak_handles": 715,
+      "peak_observed_goroutines": 2128,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 69.17531469999813,
+      "receiver_seconds": [
+        7.0725468000164255,
+        41.65606970002409,
+        61.32006390002789,
+        61.42268719995627,
+        58.458102000004146,
+        61.518014499975834,
+        61.76044189999811,
+        61.61008180002682,
+        60.87608459999319,
+        61.4932474999805,
+        60.59001719998196,
+        61.52789569995366,
+        61.57468369998969,
+        61.567058600019664,
+        61.55002259998582,
+        61.543075800000224,
+        61.58683279994875,
+        61.529094900004566,
+        61.41816539998399,
+        61.51532759994734
+      ],
+      "receiver_goodput_Bps": [
+        14139178.265991503,
+        2400610.540555682,
+        1630787.6026194831,
+        1628062.9285146482,
+        1710626.86913771,
+        1625540.1090690156,
+        1619159.3991817448,
+        1623110.9759694634,
+        1642681.2048948887,
+        1626194.811064934,
+        1650436.8973843066,
+        1625279.0520849116,
+        1624044.0712165078,
+        1624245.20959603,
+        1624694.77306127,
+        1624878.1637917361,
+        1623723.699590592,
+        1625247.3754492458,
+        1628182.791666813,
+        1625611.110296446
+      ],
+      "jain_goodput_fairness": 0.41570288966341323,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 153031,
+      "relay_tcp_ingress_bytes": 218876,
+      "relay_tcp_egress_bytes": 236655,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 155.453125,
+      "total_sampled_cpu_seconds": 347.6875,
+      "sender_peak_rss_bytes": 114077696,
+      "sum_process_peak_rss_bytes": 938065920,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 28225536,
+          "handles": 311
+        },
+        "tls-derp": {
+          "rss_bytes": 19587072,
+          "handles": 223
+        },
+        "sender": {
+          "rss_bytes": 114077696,
+          "handles": 691
+        },
+        "r0": {
+          "rss_bytes": 38952960,
+          "handles": 345
+        },
+        "r1": {
+          "rss_bytes": 38756352,
+          "handles": 352
+        },
+        "r2": {
+          "rss_bytes": 38494208,
+          "handles": 348
+        },
+        "r3": {
+          "rss_bytes": 38469632,
+          "handles": 343
+        },
+        "r4": {
+          "rss_bytes": 38432768,
+          "handles": 350
+        },
+        "r5": {
+          "rss_bytes": 38445056,
+          "handles": 342
+        },
+        "r6": {
+          "rss_bytes": 38608896,
+          "handles": 342
+        },
+        "r7": {
+          "rss_bytes": 39182336,
+          "handles": 341
+        },
+        "r8": {
+          "rss_bytes": 38490112,
+          "handles": 352
+        },
+        "r9": {
+          "rss_bytes": 39223296,
+          "handles": 353
+        },
+        "r10": {
+          "rss_bytes": 38871040,
+          "handles": 356
+        },
+        "r11": {
+          "rss_bytes": 38719488,
+          "handles": 343
+        },
+        "r12": {
+          "rss_bytes": 38948864,
+          "handles": 351
+        },
+        "r13": {
+          "rss_bytes": 38477824,
+          "handles": 343
+        },
+        "r14": {
+          "rss_bytes": 38797312,
+          "handles": 331
+        },
+        "r15": {
+          "rss_bytes": 39272448,
+          "handles": 329
+        },
+        "r16": {
+          "rss_bytes": 38604800,
+          "handles": 356
+        },
+        "r17": {
+          "rss_bytes": 38891520,
+          "handles": 333
+        },
+        "r18": {
+          "rss_bytes": 39354368,
+          "handles": 350
+        },
+        "r19": {
+          "rss_bytes": 39182336,
+          "handles": 336
+        }
+      },
+      "sender_peak_handles": 691,
+      "peak_observed_goroutines": 2137,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 69.5850277999998,
+      "receiver_seconds": [
+        7.065794800000731,
+        60.09645890002139,
+        60.038284400012344,
+        52.65913200000068,
+        61.74748499999987,
+        61.20747500000289,
+        61.51866979995975,
+        61.51257209997857,
+        61.249180599988904,
+        61.82952650001971,
+        61.656223999976646,
+        62.04376080003567,
+        61.680897999962326,
+        61.72507879999466,
+        62.113588300009724,
+        62.061342799977865,
+        62.09878679999383,
+        61.75414000003366,
+        61.74703310005134,
+        61.6779397999635
+      ],
+      "receiver_goodput_Bps": [
+        14152689.51767318,
+        1663991.5534185395,
+        1665603.8892407033,
+        1899005.855242709,
+        1619499.158548728,
+        1633787.3764600693,
+        1625522.7937335118,
+        1625683.930716902,
+        1632674.9030829992,
+        1617350.2477003138,
+        1621896.2744140457,
+        1611765.6104422107,
+        1621247.4727598985,
+        1620087.0366488483,
+        1609953.6790081784,
+        1611308.996685706,
+        1610337.4180574159,
+        1619324.6315137008,
+        1619511.0109657536,
+        1621325.231100848
+      ],
+      "jain_goodput_fairness": 0.4081085014246429,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2002685760,
+      "sender_primary_proxy_tcp_up_bytes": 153158,
+      "relay_tcp_ingress_bytes": 219116,
+      "relay_tcp_egress_bytes": 236905,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "native scheduler successful writes",
+      "sender_cpu_seconds": 152.484375,
+      "total_sampled_cpu_seconds": 332.203125,
+      "sender_peak_rss_bytes": 115085312,
+      "sum_process_peak_rss_bytes": 947646464,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 28499968,
+          "handles": 303
+        },
+        "tls-derp": {
+          "rss_bytes": 19996672,
+          "handles": 221
+        },
+        "sender": {
+          "rss_bytes": 115085312,
+          "handles": 689
+        },
+        "r0": {
+          "rss_bytes": 38674432,
+          "handles": 354
+        },
+        "r1": {
+          "rss_bytes": 39178240,
+          "handles": 351
+        },
+        "r2": {
+          "rss_bytes": 39145472,
+          "handles": 353
+        },
+        "r3": {
+          "rss_bytes": 39837696,
+          "handles": 350
+        },
+        "r4": {
+          "rss_bytes": 40079360,
+          "handles": 353
+        },
+        "r5": {
+          "rss_bytes": 39673856,
+          "handles": 359
+        },
+        "r6": {
+          "rss_bytes": 39239680,
+          "handles": 355
+        },
+        "r7": {
+          "rss_bytes": 38551552,
+          "handles": 358
+        },
+        "r8": {
+          "rss_bytes": 39120896,
+          "handles": 363
+        },
+        "r9": {
+          "rss_bytes": 39264256,
+          "handles": 358
+        },
+        "r10": {
+          "rss_bytes": 39256064,
+          "handles": 360
+        },
+        "r11": {
+          "rss_bytes": 39636992,
+          "handles": 362
+        },
+        "r12": {
+          "rss_bytes": 38338560,
+          "handles": 357
+        },
+        "r13": {
+          "rss_bytes": 39030784,
+          "handles": 349
+        },
+        "r14": {
+          "rss_bytes": 39153664,
+          "handles": 353
+        },
+        "r15": {
+          "rss_bytes": 38957056,
+          "handles": 360
+        },
+        "r16": {
+          "rss_bytes": 39440384,
+          "handles": 355
+        },
+        "r17": {
+          "rss_bytes": 40161280,
+          "handles": 361
+        },
+        "r18": {
+          "rss_bytes": 38998016,
+          "handles": 354
+        },
+        "r19": {
+          "rss_bytes": 38326272,
+          "handles": 337
+        }
+      },
+      "sender_peak_handles": 689,
+      "peak_observed_goroutines": 2127,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000"
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 77.88621110003442,
+      "receiver_seconds": [
+        14.341521799971815,
+        56.349423500010744,
+        57.10519180004485,
+        58.30067650001729,
+        59.17425949999597,
+        59.86254449997796,
+        60.139333400002215,
+        60.42682270001387,
+        60.816794999991544,
+        60.8764618000132,
+        60.692797900002915,
+        60.49283000000287,
+        60.65993039996829,
+        61.08832609996898,
+        60.73489870002959,
+        60.58908020000672,
+        60.40259050001623,
+        60.53501269995468,
+        60.47030370001448,
+        60.33159400004661
+      ],
+      "receiver_goodput_Bps": [
+        6972760.728934396,
+        1774641.0484568833,
+        1751154.2619478859,
+        1715245.9628829581,
+        1689923.9778405137,
+        1670493.6423148003,
+        1662805.2614895848,
+        1654894.2263015434,
+        1644282.6360713993,
+        1642671.0265868031,
+        1647641.9519291134,
+        1653088.4734603302,
+        1648534.6972975142,
+        1636973.9749678748,
+        1646499.823666476,
+        1650462.421114439,
+        1655558.1337190021,
+        1651936.5494421523,
+        1653704.279311831,
+        1657506.3473364015
+      ],
+      "jain_goodput_fairness": 0.7366031875470843,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2719236913,
+      "sender_primary_proxy_tcp_up_bytes": 2719286068,
+      "relay_tcp_ingress_bytes": 2806363929,
+      "relay_tcp_egress_bytes": 2806381711,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 81.828125,
+      "total_sampled_cpu_seconds": 282.546875,
+      "sender_peak_rss_bytes": 37998592,
+      "sum_process_peak_rss_bytes": 607494144,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26624000,
+          "handles": 295
+        },
+        "sender": {
+          "rss_bytes": 37998592,
+          "handles": 300
+        },
+        "r0": {
+          "rss_bytes": 27250688,
+          "handles": 255
+        },
+        "r1": {
+          "rss_bytes": 26906624,
+          "handles": 248
+        },
+        "r2": {
+          "rss_bytes": 26853376,
+          "handles": 248
+        },
+        "r3": {
+          "rss_bytes": 27013120,
+          "handles": 250
+        },
+        "r4": {
+          "rss_bytes": 27041792,
+          "handles": 248
+        },
+        "r5": {
+          "rss_bytes": 26996736,
+          "handles": 241
+        },
+        "r6": {
+          "rss_bytes": 27488256,
+          "handles": 248
+        },
+        "r7": {
+          "rss_bytes": 27000832,
+          "handles": 248
+        },
+        "r8": {
+          "rss_bytes": 26996736,
+          "handles": 241
+        },
+        "r9": {
+          "rss_bytes": 27238400,
+          "handles": 249
+        },
+        "r10": {
+          "rss_bytes": 26959872,
+          "handles": 240
+        },
+        "r11": {
+          "rss_bytes": 27205632,
+          "handles": 250
+        },
+        "r12": {
+          "rss_bytes": 27340800,
+          "handles": 241
+        },
+        "r13": {
+          "rss_bytes": 27172864,
+          "handles": 248
+        },
+        "r14": {
+          "rss_bytes": 27344896,
+          "handles": 241
+        },
+        "r15": {
+          "rss_bytes": 26955776,
+          "handles": 241
+        },
+        "r16": {
+          "rss_bytes": 27439104,
+          "handles": 242
+        },
+        "r17": {
+          "rss_bytes": 27213824,
+          "handles": 240
+        },
+        "r18": {
+          "rss_bytes": 27308032,
+          "handles": 241
+        },
+        "r19": {
+          "rss_bytes": 27144192,
+          "handles": 250
+        }
+      },
+      "sender_peak_handles": 300,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 77.7177538999822,
+      "receiver_seconds": [
+        13.905056599993259,
+        55.63935090001905,
+        57.19808770000236,
+        58.18692760000704,
+        59.143318000016734,
+        59.55612610001117,
+        59.90910029999213,
+        60.18983980000485,
+        60.41928069997812,
+        60.46792620001361,
+        60.91410160000669,
+        60.67150120000588,
+        60.881374199991114,
+        60.81946840003366,
+        60.266541399993,
+        60.602512099954765,
+        60.56483289995231,
+        60.51082600001246,
+        60.1102407000144,
+        60.3749153999961
+      ],
+      "receiver_goodput_Bps": [
+        7191628.403731092,
+        1797289.1197040502,
+        1748310.1974403223,
+        1718599.075851324,
+        1690808.0808041866,
+        1679088.3918821786,
+        1669195.4894874815,
+        1661409.971056144,
+        1655100.802946769,
+        1653769.3002604991,
+        1641655.9938230957,
+        1648220.3014945395,
+        1642538.482648353,
+        1644210.3594569508,
+        1659295.484310165,
+        1650096.6137354996,
+        1651123.1883557092,
+        1652596.842753054,
+        1663610.0410753477,
+        1656317.0206944332
+      ],
+      "jain_goodput_fairness": 0.7239295021253547,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2719225130,
+      "sender_primary_proxy_tcp_up_bytes": 2719274282,
+      "relay_tcp_ingress_bytes": 2806344302,
+      "relay_tcp_egress_bytes": 2806362079,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 76.765625,
+      "total_sampled_cpu_seconds": 270.265625,
+      "sender_peak_rss_bytes": 36352000,
+      "sum_process_peak_rss_bytes": 603951104,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26013696,
+          "handles": 295
+        },
+        "sender": {
+          "rss_bytes": 36352000,
+          "handles": 301
+        },
+        "r0": {
+          "rss_bytes": 27144192,
+          "handles": 248
+        },
+        "r1": {
+          "rss_bytes": 26640384,
+          "handles": 256
+        },
+        "r2": {
+          "rss_bytes": 26656768,
+          "handles": 241
+        },
+        "r3": {
+          "rss_bytes": 27320320,
+          "handles": 240
+        },
+        "r4": {
+          "rss_bytes": 26554368,
+          "handles": 248
+        },
+        "r5": {
+          "rss_bytes": 26836992,
+          "handles": 240
+        },
+        "r6": {
+          "rss_bytes": 26927104,
+          "handles": 249
+        },
+        "r7": {
+          "rss_bytes": 26865664,
+          "handles": 241
+        },
+        "r8": {
+          "rss_bytes": 27049984,
+          "handles": 240
+        },
+        "r9": {
+          "rss_bytes": 26959872,
+          "handles": 240
+        },
+        "r10": {
+          "rss_bytes": 27561984,
+          "handles": 249
+        },
+        "r11": {
+          "rss_bytes": 27357184,
+          "handles": 242
+        },
+        "r12": {
+          "rss_bytes": 27004928,
+          "handles": 250
+        },
+        "r13": {
+          "rss_bytes": 27070464,
+          "handles": 248
+        },
+        "r14": {
+          "rss_bytes": 27213824,
+          "handles": 249
+        },
+        "r15": {
+          "rss_bytes": 27095040,
+          "handles": 240
+        },
+        "r16": {
+          "rss_bytes": 27082752,
+          "handles": 249
+        },
+        "r17": {
+          "rss_bytes": 27234304,
+          "handles": 249
+        },
+        "r18": {
+          "rss_bytes": 27480064,
+          "handles": 251
+        },
+        "r19": {
+          "rss_bytes": 27529216,
+          "handles": 248
+        }
+      },
+      "sender_peak_handles": 301,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 78.02025760000106,
+      "receiver_seconds": [
+        14.374937999993563,
+        55.90480379998917,
+        57.468396299984306,
+        58.2689336000476,
+        59.6062681999756,
+        59.98502490000101,
+        60.179783099971246,
+        60.47193350002635,
+        60.674013199983165,
+        60.9242161999573,
+        60.53553609998198,
+        60.46079590002773,
+        60.78384729998652,
+        60.35617089999141,
+        60.725599299999885,
+        60.467400300025474,
+        60.44833619997371,
+        60.40258590003941,
+        60.34552060003625,
+        60.38086940004723
+      ],
+      "receiver_goodput_Bps": [
+        6956551.743043677,
+        1788755.0479162827,
+        1740086.8379552695,
+        1716180.3695669197,
+        1677675.9059048244,
+        1667082.7455136776,
+        1661687.610835669,
+        1653659.7097553764,
+        1648152.0625707968,
+        1641383.4471303397,
+        1651922.2665318027,
+        1653964.3336047141,
+        1645173.914485373,
+        1656831.4143999852,
+        1646751.9654433478,
+        1653783.6835025612,
+        1654305.2511682445,
+        1655558.259798522,
+        1657123.8263530687,
+        1656153.6955928921
+      ],
+      "jain_goodput_fairness": 0.7378783683305308,
+      "sender_payload_bytes": 2000000000,
+      "peer_payload_bytes": 0,
+      "sender_framed_ciphertext_bytes": 2719240602,
+      "sender_primary_proxy_tcp_up_bytes": 2719289765,
+      "relay_tcp_ingress_bytes": 2806368512,
+      "relay_tcp_egress_bytes": 2806386283,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 77.953125,
+      "total_sampled_cpu_seconds": 277.265625,
+      "sender_peak_rss_bytes": 37691392,
+      "sum_process_peak_rss_bytes": 607522816,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 26177536,
+          "handles": 287
+        },
+        "sender": {
+          "rss_bytes": 37691392,
+          "handles": 292
+        },
+        "r0": {
+          "rss_bytes": 27279360,
+          "handles": 247
+        },
+        "r1": {
+          "rss_bytes": 26886144,
+          "handles": 241
+        },
+        "r2": {
+          "rss_bytes": 27021312,
+          "handles": 241
+        },
+        "r3": {
+          "rss_bytes": 26755072,
+          "handles": 241
+        },
+        "r4": {
+          "rss_bytes": 26849280,
+          "handles": 241
+        },
+        "r5": {
+          "rss_bytes": 27525120,
+          "handles": 249
+        },
+        "r6": {
+          "rss_bytes": 27320320,
+          "handles": 247
+        },
+        "r7": {
+          "rss_bytes": 26968064,
+          "handles": 247
+        },
+        "r8": {
+          "rss_bytes": 27033600,
+          "handles": 248
+        },
+        "r9": {
+          "rss_bytes": 27467776,
+          "handles": 248
+        },
+        "r10": {
+          "rss_bytes": 27615232,
+          "handles": 249
+        },
+        "r11": {
+          "rss_bytes": 26988544,
+          "handles": 248
+        },
+        "r12": {
+          "rss_bytes": 27570176,
+          "handles": 250
+        },
+        "r13": {
+          "rss_bytes": 26865664,
+          "handles": 249
+        },
+        "r14": {
+          "rss_bytes": 27332608,
+          "handles": 257
+        },
+        "r15": {
+          "rss_bytes": 27004928,
+          "handles": 240
+        },
+        "r16": {
+          "rss_bytes": 27504640,
+          "handles": 248
+        },
+        "r17": {
+          "rss_bytes": 27004928,
+          "handles": 240
+        },
+        "r18": {
+          "rss_bytes": 27262976,
+          "handles": 248
+        },
+        "r19": {
+          "rss_bytes": 27398144,
+          "handles": 249
+        }
+      },
+      "sender_peak_handles": 292,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 40,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 13
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 38.29813999996986,
+      "receiver_seconds": [
+        13.951118299970403,
+        22.81687380000949,
+        22.475066300015897,
+        22.628222499974072,
+        22.162899199989624,
+        21.98842190002324,
+        21.81147620000411,
+        21.61765099997865,
+        20.161209899990354,
+        21.60611130000325,
+        20.451860700035468,
+        20.239026999974158,
+        19.964098199969158,
+        19.84921040001791,
+        20.639490799978375,
+        20.736202600004617,
+        20.403400299954228,
+        19.553133900044486,
+        18.296122100029606,
+        18.653602899983525
+      ],
+      "receiver_goodput_Bps": [
+        7167884.168842017,
+        4382721.35247373,
+        4449375.083709064,
+        4419260.0634059785,
+        4512045.066741395,
+        4547847.974478528,
+        4584742.411885958,
+        4625849.49678847,
+        4960019.785322896,
+        4628320.136441441,
+        4889530.662597686,
+        4940948.989303077,
+        5008991.590722314,
+        5037983.777929513,
+        4845080.77108689,
+        4822483.746372045,
+        4901143.854939921,
+        5114269.6874679765,
+        5465639.08205653,
+        5360894.650549698
+      ],
+      "jain_goodput_fairness": 0.985883525305701,
+      "sender_payload_bytes": 451374336,
+      "peer_payload_bytes": 1549838080,
+      "sender_framed_ciphertext_bytes": 619014571,
+      "sender_primary_proxy_tcp_up_bytes": 619076559,
+      "relay_tcp_ingress_bytes": 2850387538,
+      "relay_tcp_egress_bytes": 2850416061,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 18.296875,
+      "total_sampled_cpu_seconds": 251.203125,
+      "sender_peak_rss_bytes": 81072128,
+      "sum_process_peak_rss_bytes": 1986088960,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 39108608,
+          "handles": 401
+        },
+        "sender": {
+          "rss_bytes": 81072128,
+          "handles": 293
+        },
+        "r0": {
+          "rss_bytes": 42332160,
+          "handles": 253
+        },
+        "r1": {
+          "rss_bytes": 69517312,
+          "handles": 262
+        },
+        "r2": {
+          "rss_bytes": 91037696,
+          "handles": 247
+        },
+        "r3": {
+          "rss_bytes": 86360064,
+          "handles": 246
+        },
+        "r4": {
+          "rss_bytes": 95989760,
+          "handles": 237
+        },
+        "r5": {
+          "rss_bytes": 111067136,
+          "handles": 245
+        },
+        "r6": {
+          "rss_bytes": 85368832,
+          "handles": 245
+        },
+        "r7": {
+          "rss_bytes": 89403392,
+          "handles": 247
+        },
+        "r8": {
+          "rss_bytes": 104394752,
+          "handles": 247
+        },
+        "r9": {
+          "rss_bytes": 96391168,
+          "handles": 245
+        },
+        "r10": {
+          "rss_bytes": 116183040,
+          "handles": 254
+        },
+        "r11": {
+          "rss_bytes": 94101504,
+          "handles": 252
+        },
+        "r12": {
+          "rss_bytes": 82624512,
+          "handles": 259
+        },
+        "r13": {
+          "rss_bytes": 127483904,
+          "handles": 245
+        },
+        "r14": {
+          "rss_bytes": 93843456,
+          "handles": 253
+        },
+        "r15": {
+          "rss_bytes": 69607424,
+          "handles": 257
+        },
+        "r16": {
+          "rss_bytes": 80297984,
+          "handles": 250
+        },
+        "r17": {
+          "rss_bytes": 100483072,
+          "handles": 254
+        },
+        "r18": {
+          "rss_bytes": 113676288,
+          "handles": 258
+        },
+        "r19": {
+          "rss_bytes": 115744768,
+          "handles": 253
+        }
+      },
+      "sender_peak_handles": 293,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 124,
+      "retries": 62,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 128
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 2,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 34.983683999977075,
+      "receiver_seconds": [
+        13.386589500005357,
+        19.59402380004758,
+        19.731048899993766,
+        19.993925200018566,
+        17.947853700025007,
+        18.985760100011248,
+        18.599411000031978,
+        18.409566599992104,
+        18.98412969999481,
+        18.70616380003048,
+        18.476569699996617,
+        17.453875200008042,
+        17.702208400005475,
+        18.131862699985504,
+        18.11585370003013,
+        17.5647028000094,
+        17.05092650000006,
+        16.455670800001826,
+        16.253985100018326,
+        16.12398510001367
+      ],
+      "receiver_goodput_Bps": [
+        7470162.583230029,
+        5103596.944684591,
+        5068154.283477124,
+        5001519.161425448,
+        5571696.854196035,
+        5267105.423919306,
+        5376514.342299768,
+        5431958.403629279,
+        5267557.774851661,
+        5345831.516766525,
+        5412260.047384137,
+        5729386.675112351,
+        5649012.696063903,
+        5515153.167362113,
+        5520026.914317247,
+        5693236.096197795,
+        5864783.94590462,
+        6076932.457836292,
+        6152337.373551995,
+        6201940.73485687
+      ],
+      "jain_goodput_fairness": 0.9910058159144816,
+      "sender_payload_bytes": 442737408,
+      "peer_payload_bytes": 1558245632,
+      "sender_framed_ciphertext_bytes": 607151441,
+      "sender_primary_proxy_tcp_up_bytes": 607222379,
+      "relay_tcp_ingress_bytes": 2848381342,
+      "relay_tcp_egress_bytes": 2848442674,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 16.03125,
+      "total_sampled_cpu_seconds": 233.390625,
+      "sender_peak_rss_bytes": 97742848,
+      "sum_process_peak_rss_bytes": 1654816768,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 41091072,
+          "handles": 401
+        },
+        "sender": {
+          "rss_bytes": 97742848,
+          "handles": 293
+        },
+        "r0": {
+          "rss_bytes": 39145472,
+          "handles": 260
+        },
+        "r1": {
+          "rss_bytes": 84316160,
+          "handles": 246
+        },
+        "r2": {
+          "rss_bytes": 82268160,
+          "handles": 253
+        },
+        "r3": {
+          "rss_bytes": 97902592,
+          "handles": 270
+        },
+        "r4": {
+          "rss_bytes": 94298112,
+          "handles": 246
+        },
+        "r5": {
+          "rss_bytes": 67547136,
+          "handles": 248
+        },
+        "r6": {
+          "rss_bytes": 91676672,
+          "handles": 248
+        },
+        "r7": {
+          "rss_bytes": 80068608,
+          "handles": 245
+        },
+        "r8": {
+          "rss_bytes": 76746752,
+          "handles": 245
+        },
+        "r9": {
+          "rss_bytes": 63180800,
+          "handles": 245
+        },
+        "r10": {
+          "rss_bytes": 73367552,
+          "handles": 238
+        },
+        "r11": {
+          "rss_bytes": 78012416,
+          "handles": 246
+        },
+        "r12": {
+          "rss_bytes": 77746176,
+          "handles": 246
+        },
+        "r13": {
+          "rss_bytes": 61837312,
+          "handles": 243
+        },
+        "r14": {
+          "rss_bytes": 79024128,
+          "handles": 236
+        },
+        "r15": {
+          "rss_bytes": 67031040,
+          "handles": 246
+        },
+        "r16": {
+          "rss_bytes": 69181440,
+          "handles": 246
+        },
+        "r17": {
+          "rss_bytes": 65994752,
+          "handles": 237
+        },
+        "r18": {
+          "rss_bytes": 80392192,
+          "handles": 245
+        },
+        "r19": {
+          "rss_bytes": 86245376,
+          "handles": 244
+        }
+      },
+      "sender_peak_handles": 293,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 125,
+      "retries": 60,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 128
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 3,
+      "receivers": 20,
+      "input_bytes": 100000000,
+      "workload": "single-binary",
+      "sha256": "0c44c1786a119583d0048f1a76ee91e9250642161f5a32b6f947b9c61b7bdc27",
+      "all_checksums_verified": true,
+      "wall_seconds": 34.98043759999564,
+      "receiver_seconds": [
+        13.873028899950441,
+        19.574792700004764,
+        19.188260600029025,
+        16.575870499946177,
+        18.922793100005947,
+        16.346765799971763,
+        18.61127779999515,
+        17.63175100000808,
+        18.210371699999087,
+        18.83931270003086,
+        17.30958160001319,
+        18.02793300000485,
+        17.309322899964172,
+        16.2509798000101,
+        17.698008699982893,
+        16.8551438000286,
+        16.52330040000379,
+        16.75919830001658,
+        15.676505199982785,
+        15.569443800020963
+      ],
+      "receiver_goodput_Bps": [
+        7208231.217651196,
+        5108610.933079034,
+        5211519.7976750815,
+        6032865.664601127,
+        5284632.10856375,
+        6117418.03997539,
+        5373086.204754091,
+        5671586.446516524,
+        5491376.10409155,
+        5308049.268688884,
+        5777147.149525775,
+        5546947.617343213,
+        5777233.493067888,
+        6153475.127692784,
+        5650353.194825622,
+        5932906.962195737,
+        6052059.67204815,
+        5966872.532315646,
+        6378972.782792801,
+        6422837.018742144
+      ],
+      "jain_goodput_fairness": 0.9929756201638001,
+      "sender_payload_bytes": 455346176,
+      "peer_payload_bytes": 1545767936,
+      "sender_framed_ciphertext_bytes": 624219564,
+      "sender_primary_proxy_tcp_up_bytes": 624278315,
+      "relay_tcp_ingress_bytes": 2847617916,
+      "relay_tcp_egress_bytes": 2847678211,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 17.296875,
+      "total_sampled_cpu_seconds": 234.03125,
+      "sender_peak_rss_bytes": 81268736,
+      "sum_process_peak_rss_bytes": 1644666880,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 40898560,
+          "handles": 399
+        },
+        "sender": {
+          "rss_bytes": 81268736,
+          "handles": 292
+        },
+        "r0": {
+          "rss_bytes": 32649216,
+          "handles": 261
+        },
+        "r1": {
+          "rss_bytes": 76099584,
+          "handles": 265
+        },
+        "r2": {
+          "rss_bytes": 70197248,
+          "handles": 253
+        },
+        "r3": {
+          "rss_bytes": 75251712,
+          "handles": 246
+        },
+        "r4": {
+          "rss_bytes": 64167936,
+          "handles": 248
+        },
+        "r5": {
+          "rss_bytes": 81436672,
+          "handles": 246
+        },
+        "r6": {
+          "rss_bytes": 86216704,
+          "handles": 237
+        },
+        "r7": {
+          "rss_bytes": 93450240,
+          "handles": 245
+        },
+        "r8": {
+          "rss_bytes": 88272896,
+          "handles": 261
+        },
+        "r9": {
+          "rss_bytes": 69148672,
+          "handles": 234
+        },
+        "r10": {
+          "rss_bytes": 68382720,
+          "handles": 251
+        },
+        "r11": {
+          "rss_bytes": 79495168,
+          "handles": 245
+        },
+        "r12": {
+          "rss_bytes": 73773056,
+          "handles": 245
+        },
+        "r13": {
+          "rss_bytes": 117702656,
+          "handles": 240
+        },
+        "r14": {
+          "rss_bytes": 70266880,
+          "handles": 257
+        },
+        "r15": {
+          "rss_bytes": 85594112,
+          "handles": 245
+        },
+        "r16": {
+          "rss_bytes": 69648384,
+          "handles": 236
+        },
+        "r17": {
+          "rss_bytes": 50954240,
+          "handles": 259
+        },
+        "r18": {
+          "rss_bytes": 83120128,
+          "handles": 244
+        },
+        "r19": {
+          "rss_bytes": 86671360,
+          "handles": 244
+        }
+      },
+      "sender_peak_handles": 292,
+      "peak_observed_goroutines": null,
+      "proxy_peak_connections": 122,
+      "retries": 56,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "100000000",
+      "settled_max_goroutines": 128
+    }
+  ],
+  "summary": [
+    {
+      "mode": "single",
+      "profile": "lan",
+      "receivers": 1,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 2.205891399993561,
+      "p95_seconds": 2.2093085999949835,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 100000000
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "receivers": 2,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 7.1457046999712475,
+      "p95_seconds": 7.1719375000102445,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 200000000
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "receivers": 2,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 14.531415899982676,
+      "p95_seconds": 14.556771399977151,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 200000000
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "receivers": 2,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 29.07931830000598,
+      "p95_seconds": 29.598130099999253,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 200000000
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "receivers": 2,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 19.928536000021268,
+      "p95_seconds": 20.68417889997363,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 128540928,
+      "payload_savings_vs_native_relay": 0.35729535999999995,
+      "payload_savings_vs_native_direct": 0.35729535999999995,
+      "payload_savings_vs_mesh_baseline": 0.35729535999999995
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "receivers": 5,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 16.060411599988583,
+      "p95_seconds": 16.120470700028818,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 500000000
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "receivers": 5,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 23.501282799988985,
+      "p95_seconds": 23.521078200021293,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 500000000
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "receivers": 5,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 34.52412820002064,
+      "p95_seconds": 34.81829980004113,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 500000000
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "receivers": 5,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 19.597266600001603,
+      "p95_seconds": 20.309290200006217,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 168796928,
+      "payload_savings_vs_native_relay": 0.662406144,
+      "payload_savings_vs_native_direct": 0.662406144,
+      "payload_savings_vs_mesh_baseline": 0.662406144
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "receivers": 10,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 31.160965700051747,
+      "p95_seconds": 31.265910000016447,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 1000000000
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "receivers": 10,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 39.45596050005406,
+      "p95_seconds": 39.519573399971705,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 1000000000
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "receivers": 10,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 49.202214399992954,
+      "p95_seconds": 49.25441449997015,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 1000000000
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "receivers": 10,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 26.193662100005895,
+      "p95_seconds": 26.208862599974964,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 265340416,
+      "payload_savings_vs_native_relay": 0.734659584,
+      "payload_savings_vs_native_direct": 0.734659584,
+      "payload_savings_vs_mesh_baseline": 0.734659584
+    },
+    {
+      "mode": "native_relay",
+      "profile": "lan",
+      "receivers": 20,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 61.358059799997136,
+      "p95_seconds": 61.39635080000153,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 2000000000
+    },
+    {
+      "mode": "native_direct",
+      "profile": "lan",
+      "receivers": 20,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 69.5850277999998,
+      "p95_seconds": 70.11500389996218,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 2000000000
+    },
+    {
+      "mode": "mesh_baseline",
+      "profile": "lan",
+      "receivers": 20,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 77.88621110003442,
+      "p95_seconds": 78.02025760000106,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 2000000000
+    },
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "receivers": 20,
+      "size_argument": "100000000",
+      "samples": 3,
+      "median_seconds": 34.983683999977075,
+      "p95_seconds": 38.29813999996986,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 451374336,
+      "payload_savings_vs_native_relay": 0.774312832,
+      "payload_savings_vs_native_direct": 0.774312832,
+      "payload_savings_vs_mesh_baseline": 0.774312832
+    }
+  ]
+}

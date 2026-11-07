@@ -1,0 +1,15 @@
+goos: windows
+goarch: amd64
+pkg: github.com/schollz/croc/v11/src/meshexchange
+cpu: 11th Gen Intel(R) Core(TM) i9-11950H @ 2.60GHz
+BenchmarkSchedulerLarge/3200-16         	   30420	     39780 ns/op	   13649 B/op	       9 allocs/op
+BenchmarkSchedulerLarge/3200-16         	   29516	     42456 ns/op	   13661 B/op	      10 allocs/op
+BenchmarkSchedulerLarge/3200-16         	   26426	     45234 ns/op	   13650 B/op	       9 allocs/op
+BenchmarkSchedulerLarge/32768-16        	   21261	     63008 ns/op	   13971 B/op	      12 allocs/op
+BenchmarkSchedulerLarge/32768-16        	   20698	     60272 ns/op	   13971 B/op	      12 allocs/op
+BenchmarkSchedulerLarge/32768-16        	   21039	     61578 ns/op	   13971 B/op	      12 allocs/op
+BenchmarkSchedulerLarge/65536-16        	   13666	     83337 ns/op	   13970 B/op	      12 allocs/op
+BenchmarkSchedulerLarge/65536-16        	   13107	     85588 ns/op	   13970 B/op	      12 allocs/op
+BenchmarkSchedulerLarge/65536-16        	   13714	     78165 ns/op	   13970 B/op	      12 allocs/op
+PASS
+ok  	github.com/schollz/croc/v11/src/meshexchange	19.969s

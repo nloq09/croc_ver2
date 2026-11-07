@@ -55,13 +55,16 @@ type ChunkScheduler struct {
 	retired        map[uint64]Request
 	retiredOrder   []uint64
 	blocked        map[string]bool
+	cursor         int
+	remaining      int
+	active         map[int]bool
 }
 
 func NewChunkScheduler(count, window int, timeout, grace time.Duration, endgame bool) (*ChunkScheduler, error) {
 	if count < 0 || count > MaxChunks || window < 1 || window > 4 || timeout < 100*time.Millisecond || timeout > 10*time.Second || grace < 0 || grace > 10*time.Second {
 		return nil, ErrProtocol
 	}
-	return &ChunkScheduler{chunks: make([]chunkState, count), peers: map[string]*peerAvailability{}, blocked: map[string]bool{}, retired: map[uint64]Request{}, window: window, timeout: timeout, grace: grace, started: time.Now(), endgame: endgame}, nil
+	return &ChunkScheduler{chunks: make([]chunkState, count), remaining: count, active: map[int]bool{}, peers: map[string]*peerAvailability{}, blocked: map[string]bool{}, retired: map[uint64]Request{}, window: window, timeout: timeout, grace: grace, started: time.Now(), endgame: endgame}, nil
 }
 func (s *ChunkScheduler) retire(r Request) {
 	if len(s.retiredOrder) >= 128 {
@@ -86,14 +89,14 @@ func (s *ChunkScheduler) Known(id string, request uint64, index int) bool {
 func (s *ChunkScheduler) AddPeer(id string, origin bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.peers[id]; ok || len(s.peers) >= 10 || s.blocked[id] || len(s.blocked) >= 100 {
+	if _, ok := s.peers[id]; ok || len(s.peers) >= 20 || s.blocked[id] || len(s.blocked) >= 100 {
 		return ErrProtocol
 	}
 	s.peers[id] = &peerAvailability{have: make([]bool, len(s.chunks)), origin: origin}
 	return nil
 }
 func (s *ChunkScheduler) dropOwnersLocked(id string) {
-	for i := range s.chunks {
+	for i := range s.active {
 		c := &s.chunks[i]
 		for key, r := range c.owners {
 			if r.Peer == id {
@@ -105,6 +108,7 @@ func (s *ChunkScheduler) dropOwnersLocked(id string) {
 		}
 		if len(c.owners) == 0 && c.state == Requested {
 			c.state = Missing
+			delete(s.active, i)
 		}
 	}
 }
@@ -161,7 +165,7 @@ func (s *ChunkScheduler) Expire(now time.Time) []Request {
 			s.stats.StaleAvailability++
 		}
 	}
-	for i := range s.chunks {
+	for i := range s.active {
 		c := &s.chunks[i]
 		if c.state != Requested {
 			continue
@@ -188,6 +192,7 @@ func (s *ChunkScheduler) Expire(now time.Time) []Request {
 		}
 		if len(c.owners) == 0 {
 			c.state = Missing
+			delete(s.active, i)
 		}
 	}
 	return expired
@@ -195,13 +200,11 @@ func (s *ChunkScheduler) Expire(now time.Time) []Request {
 func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var result []Request
-	remaining := 0
-	for _, c := range s.chunks {
-		if c.state != Verified {
-			remaining++
-		}
+	if len(s.chunks) > LegacyMaxChunks {
+		return s.pickLarge(now)
 	}
+	var result []Request
+	remaining := s.remaining
 	for {
 		bestIndex := -1
 		bestPeer := ""
@@ -271,6 +274,7 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 			s.stats.Duplicates++
 		}
 		c.owners[r.ID] = r
+		s.active[bestIndex] = true
 		c.state = Requested
 		c.attempts++
 		s.peers[bestPeer].inflight++
@@ -300,6 +304,10 @@ func (s *ChunkScheduler) Finish(index int, valid bool) []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := &s.chunks[index]
+	if c.state == Verified {
+		return nil
+	}
+	delete(s.active, index)
 	var cancelled []Request
 	for _, r := range c.owners {
 		cancelled = append(cancelled, r)
@@ -315,6 +323,7 @@ func (s *ChunkScheduler) Finish(index int, valid bool) []Request {
 	}
 	c.owners = nil
 	if valid {
+		s.remaining--
 		c.state = Verified
 	} else {
 		c.state = Missing
@@ -344,20 +353,12 @@ func (s *ChunkScheduler) Reject(id string, request uint64, index int, missing ..
 		s.stats.Reassignments++
 		if len(c.owners) == 0 && c.state == Requested {
 			c.state = Missing
+			delete(s.active, index)
 		}
 	}
 }
 func (s *ChunkScheduler) Snapshot() SchedulerStats { s.mu.Lock(); defer s.mu.Unlock(); return s.stats }
-func (s *ChunkScheduler) Complete() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, c := range s.chunks {
-		if c.state != Verified {
-			return false
-		}
-	}
-	return true
-}
+func (s *ChunkScheduler) Complete() bool           { s.mu.Lock(); defer s.mu.Unlock(); return s.remaining == 0 }
 func (s *ChunkScheduler) State(index int) ChunkState {
 	s.mu.Lock()
 	defer s.mu.Unlock()

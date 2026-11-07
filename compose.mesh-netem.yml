@@ -1,0 +1,58 @@
+# Fault laboratory only: NET_ADMIN is confined to this container's own namespace.
+# No host network, public ports or changes to production relay privileges.
+services:
+  relay:
+    build:
+      context: .
+      dockerfile: packaging/Dockerfile.mesh-lab
+    image: croc-mesh-lab:local
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        tc qdisc replace dev eth0 root netem delay "$${MESH_LAB_DELAY}" loss "$${MESH_LAB_LOSS}";
+        exec /croc-entrypoint.sh relay --host 0.0.0.0 --ports 9009,9010 --source-join-limit 1024 --max-connections 512 --max-pending-handshakes 128 --max-pending-handshakes-per-source 128 --metrics
+    environment:
+      CROC_PASS_FILE: /run/secrets/relay_password
+      CROC_RELAY_PORTS: 9009,9010
+      MESH_LAB_DELAY: ${MESH_LAB_DELAY:-25ms}
+      MESH_LAB_LOSS: ${MESH_LAB_LOSS:-1%}
+    secrets: [relay_password]
+    networks: [lab]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    mem_limit: 512m
+    pids_limit: 512
+  benchmark:
+    image: croc-mesh-lab:local
+    user: "${MESH_BENCH_UID:-1000}:${MESH_BENCH_GID:-1000}"
+    healthcheck:
+      disable: true
+    depends_on:
+      relay:
+        condition: service_healthy
+    # Run3samples/mode; small fixture is explicit, not a100MB/1GB claim.
+    command: ["--binary", "/croc", "--relay", "relay:9009", "--counts", "2", "--sizes", "4194304", "--modes", "mesh_baseline,mesh", "--repeats", "3", "--timeout", "180", "--output", "/reports/netem.json"]
+    environment:
+      CROC_PASS_FILE: /run/secrets/relay_password
+      CROC_BENCH_SOURCE_REVISION: ${MESH_BENCH_REVISION:-unknown}
+      MESH_LAB_DELAY: ${MESH_LAB_DELAY:-25ms}
+      MESH_LAB_LOSS: ${MESH_LAB_LOSS:-1%}
+    entrypoint: ["/bin/sh", "-ec", "export CROC_PASS=$$(cat /run/secrets/relay_password); exec python3 -B /lab/mesh_benchmark.py \"$$@\"", "mesh-lab"]
+    secrets: [relay_password]
+    networks: [lab]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    volumes: ["${MESH_BENCH_REPORT_DIR:?Set MESH_BENCH_REPORT_DIR}:/reports"]
+    mem_limit: 2g
+    pids_limit: 512
+networks:
+  lab:
+    internal: true
+secrets:
+  relay_password:
+    file: ${CROC_RELAY_PASSWORD_FILE:?Set CROC_RELAY_PASSWORD_FILE}

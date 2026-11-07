@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"time"
 
@@ -17,6 +18,8 @@ type Config struct {
 	Inflight                  int
 	RequestTimeout, PeerGrace time.Duration
 	Endgame                   bool
+	Scalable                  bool
+	SeedConcurrency           int
 	// ResumeSecret is opt-in high-entropy invitation material, never persisted.
 	ResumeSecret string
 	// Upload reuses an external shared budget. finish must run after actual Send.
@@ -31,16 +34,23 @@ func (c Config) defaults() Config {
 	if c.RequestTimeout == 0 {
 		c.RequestTimeout = 2 * time.Second
 	}
+	if c.SeedConcurrency == 0 {
+		c.SeedConcurrency = 2
+	}
 	return c
 }
 
 type Stats struct {
-	BytesFromSender                                            int64 `json:"bytes_from_sender"`
-	BytesFromPeers                                             int64 `json:"bytes_from_peers"`
-	PayloadBytesSent                                           int64 `json:"payload_bytes_sent"`
-	DataPayloadReceived                                        int64 `json:"data_payload_received"`
-	VerifiedChunks                                             int   `json:"verified_chunks"`
-	RecoveredBytes                                             int64 `json:"recovered_bytes"`
+	BytesFromSender                                            int64  `json:"bytes_from_sender"`
+	BytesFromPeers                                             int64  `json:"bytes_from_peers"`
+	PayloadBytesSent                                           int64  `json:"payload_bytes_sent"`
+	DataPayloadReceived                                        int64  `json:"data_payload_received"`
+	VerifiedChunks                                             int    `json:"verified_chunks"`
+	RecoveredBytes                                             int64  `json:"recovered_bytes"`
+	FramedWireBytesSent                                        int64  `json:"framed_wire_bytes_sent"`
+	Goroutines                                                 int    `json:"goroutines"`
+	HeapBytes                                                  uint64 `json:"heap_bytes"`
+	ConnectedLinks                                             int    `json:"connected_links"`
 	Requests, ACKs, Cancels, CorruptChunks, LateData, NotFound int
 	Scheduler                                                  SchedulerStats `json:"scheduler"`
 }
@@ -74,6 +84,7 @@ type Endpoint struct {
 	store         *Store
 	scheduler     *ChunkScheduler
 	ready, done   chan struct{}
+	wake          chan struct{}
 	finishOnce    sync.Once
 	err           error
 	links         map[string]*endpointLink
@@ -88,7 +99,7 @@ type Endpoint struct {
 
 func newEndpoint(ctx context.Context, c Config) *Endpoint {
 	ctx, cancel := context.WithCancel(ctx)
-	e := &Endpoint{ctx: ctx, cancel: cancel, config: c.defaults(), ready: make(chan struct{}), done: make(chan struct{}), links: map[string]*endpointLink{}}
+	e := &Endpoint{ctx: ctx, cancel: cancel, config: c.defaults(), ready: make(chan struct{}), done: make(chan struct{}), wake: make(chan struct{}, 1), links: map[string]*endpointLink{}}
 	e.wg.Add(1)
 	go e.loop()
 	return e
@@ -97,6 +108,12 @@ func NewSource(ctx context.Context, envelope mesh.Envelope, file string, c Confi
 	trusted, err := mesh.Authenticate(envelope, ed25519.PublicKey(envelope.PublicKey))
 	if err != nil {
 		return nil, err
+	}
+	if !c.Scalable && trusted.TotalChunks() > LegacyMaxChunks {
+		return nil, meshcontrol.ErrCapability
+	}
+	if c.defaults().SeedConcurrency < 1 || c.defaults().SeedConcurrency > 4 {
+		return nil, ErrProtocol
 	}
 	wire, err := mesh.Encode(envelope)
 	if err != nil {
@@ -123,6 +140,9 @@ func NewSource(ctx context.Context, envelope mesh.Envelope, file string, c Confi
 }
 func NewReceiver(ctx context.Context, destination string, c Config) (*Endpoint, error) {
 	c = c.defaults()
+	if c.SeedConcurrency < 1 || c.SeedConcurrency > 4 {
+		return nil, ErrProtocol
+	}
 	if _, err := NewChunkScheduler(0, c.Inflight, c.RequestTimeout, c.PeerGrace, c.Endgame); err != nil {
 		return nil, err
 	}
@@ -135,6 +155,12 @@ func (e *Endpoint) Identity() (mesh.SwarmID, string) {
 	defer e.mu.Unlock()
 	return e.manifest.Swarm, e.manifest.Digest
 }
+func (e *Endpoint) Capability() string {
+	if e.config.Scalable {
+		return meshcontrol.ScaleFeature
+	}
+	return meshcontrol.ChunkFeature
+}
 func (e *Endpoint) Done() <-chan struct{} { return e.done }
 func (e *Endpoint) Err() error            { e.mu.Lock(); defer e.mu.Unlock(); return e.err }
 func (e *Endpoint) complete(err error) {
@@ -144,6 +170,16 @@ func (e *Endpoint) Snapshot() Stats {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := e.stats
+	s.ConnectedLinks = len(e.links)
+	s.Goroutines = runtime.NumGoroutine()
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	s.HeapBytes = mem.HeapAlloc
+	for _, l := range e.links {
+		if l.transport.WireSent != nil {
+			s.FramedWireBytesSent += l.transport.WireSent()
+		}
+	}
 	if e.store != nil {
 		s.VerifiedChunks = e.store.verified.Count()
 		s.RecoveredBytes = e.store.recovered
@@ -181,15 +217,20 @@ const maxBootstrapBytes = 128 * 1024
 
 func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, authority bool, swarm mesh.SwarmID, hash string) error {
 	deadline := time.Now().Add(10 * time.Second)
+	limit := maxBootstrapBytes
+	if e.config.Scalable {
+		limit = mesh.MaxEnvelopeBytes
+		deadline = time.Now().Add(time.Minute)
+	}
 	if authority {
-		if !e.source || len(e.envelope) > maxBootstrapBytes {
+		if !e.source || len(e.envelope) > limit {
 			return ErrProtocol
 		}
 		total := (len(e.envelope) + bootstrapPage - 1) / bootstrapPage
 		for part := range total {
 			start := part * bootstrapPage
 			end := min(start+bootstrapPage, len(e.envelope))
-			if err := s.Send(bootstrap{"MANIFEST", meshcontrol.ChunkFeature, part, total, e.envelope[start:end]}); err != nil {
+			if err := s.Send(bootstrap{"MANIFEST", e.Capability(), part, total, e.envelope[start:end]}); err != nil {
 				return err
 			}
 		}
@@ -208,11 +249,11 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 		if err := s.Receive(&page, deadline); err != nil {
 			return err
 		}
-		if page.Kind != "MANIFEST" || page.Capability != meshcontrol.ChunkFeature || page.Part != part || page.Total < 1 || page.Total > maxBootstrapBytes/bootstrapPage || len(page.Data) == 0 || len(page.Data) > bootstrapPage || total >= 0 && page.Total != total {
+		if page.Kind != "MANIFEST" || page.Capability != e.Capability() || page.Part != part || page.Total < 1 || page.Total > limit/bootstrapPage || len(page.Data) == 0 || len(page.Data) > bootstrapPage || total >= 0 && page.Total != total {
 			return ErrProtocol
 		}
 		total = page.Total
-		if len(wire)+len(page.Data) > maxBootstrapBytes {
+		if len(wire)+len(page.Data) > limit {
 			return ErrProtocol
 		}
 		wire = append(wire, page.Data...)
@@ -226,6 +267,9 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 	trusted, err := mesh.Authenticate(envelope, ed25519.PublicKey(envelope.PublicKey))
 	if err != nil {
 		return err
+	}
+	if !e.config.Scalable && trusted.TotalChunks() > LegacyMaxChunks {
+		return meshcontrol.ErrCapability
 	}
 	var store *Store
 	if e.config.ResumeSecret != "" {
@@ -288,6 +332,9 @@ func (e *Endpoint) lookup(id string) *endpointLink {
 	return e.links[id]
 }
 func (e *Endpoint) announce(index int) {
+	if e.config.Scalable {
+		return
+	} // coalesce large-swarm HAVE into bounded bitfields
 	e.mu.Lock()
 	links := make([]*endpointLink, 0, len(e.links))
 	for _, l := range e.links {
@@ -311,53 +358,55 @@ func (e *Endpoint) loop() {
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
 	for {
+		now := time.Now()
 		select {
 		case <-e.ctx.Done():
 			e.complete(e.ctx.Err())
 			return
-		case now := <-ticker.C:
-			if e.source {
-				continue
-			}
-			if e.scheduler.Complete() && e.store.Complete() {
-				if err := e.store.Finalize(e.ctx); err != nil {
-					e.complete(err)
-					e.cancel()
-					return
-				}
-				e.complete(nil)
-				continue
-			}
-			e.mu.Lock()
-			offline := e.sourceOffline
-			e.mu.Unlock()
-			if !offline.IsZero() && now.Sub(offline) >= 2*time.Second && !e.scheduler.Available(now) {
-				e.complete(ErrInsufficientAvailability)
-				e.cancel()
-				return
-			}
-			for _, r := range e.scheduler.Expire(now) {
-				if l := e.lookup(r.Peer); l != nil {
-					e.queue(l, e.frame("CANCEL", r.Index, r.ID))
-					e.mu.Lock()
-					e.stats.Cancels++
-					e.mu.Unlock()
-				}
-			}
-			requests, err := e.scheduler.Pick(now)
-			if err != nil {
+		case <-e.wake:
+		case now = <-ticker.C:
+		}
+		if e.source {
+			continue
+		}
+		if e.scheduler.Complete() && e.store.Complete() {
+			if err := e.store.Finalize(e.ctx); err != nil {
 				e.complete(err)
 				e.cancel()
 				return
 			}
-			for _, r := range requests {
-				if l := e.lookup(r.Peer); l != nil && e.queue(l, e.frame("REQUEST", r.Index, r.ID)) {
-					e.mu.Lock()
-					e.stats.Requests++
-					e.mu.Unlock()
-				} else {
-					e.scheduler.Reject(r.Peer, r.ID, r.Index)
-				}
+			e.complete(nil)
+			continue
+		}
+		e.mu.Lock()
+		offline := e.sourceOffline
+		e.mu.Unlock()
+		if !offline.IsZero() && now.Sub(offline) >= 2*time.Second && !e.scheduler.Available(now) {
+			e.complete(ErrInsufficientAvailability)
+			e.cancel()
+			return
+		}
+		for _, r := range e.scheduler.Expire(now) {
+			if l := e.lookup(r.Peer); l != nil {
+				e.queue(l, e.frame("CANCEL", r.Index, r.ID))
+				e.mu.Lock()
+				e.stats.Cancels++
+				e.mu.Unlock()
+			}
+		}
+		requests, err := e.scheduler.Pick(now)
+		if err != nil {
+			e.complete(err)
+			e.cancel()
+			return
+		}
+		for _, r := range requests {
+			if l := e.lookup(r.Peer); l != nil && e.queue(l, e.frame("REQUEST", r.Index, r.ID)) {
+				e.mu.Lock()
+				e.stats.Requests++
+				e.mu.Unlock()
+			} else {
+				e.scheduler.Reject(r.Peer, r.ID, r.Index)
 			}
 		}
 	}
@@ -395,6 +444,9 @@ func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) 
 	defer e.wg.Done()
 	defer func() {
 		e.mu.Lock()
+		if l.transport.WireSent != nil {
+			e.stats.FramedWireBytesSent += l.transport.WireSent()
+		}
 		if e.links[l.id] == l {
 			delete(e.links, l.id)
 			e.scheduler.RemovePeer(l.id)
@@ -406,7 +458,7 @@ func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) 
 		defer e.config.ReleaseUpload(l.budgetID)
 	}
 	workers.Go(func() { e.writer(l) })
-	for range 2 {
+	for range e.config.SeedConcurrency {
 		workers.Go(func() { e.serve(l) })
 	}
 	defer func() { cancel(); workers.Wait() }()
@@ -426,6 +478,12 @@ func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) 
 			if err = e.handle(l, m); err != nil {
 				e.scheduler.Ban(l.id)
 				return err
+			}
+			if e.config.Scalable {
+				select {
+				case e.wake <- struct{}{}:
+				default:
+				}
 			}
 		}
 	}

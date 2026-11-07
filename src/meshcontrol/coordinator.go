@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,7 @@ import (
 
 type Config struct {
 	MaxPeers, MaxPending                                         int
+	PeerDegree                                                   int
 	LeaseTTL, OfferTTL, IdleTimeout, HandshakeTimeout, Heartbeat time.Duration
 }
 
@@ -47,8 +50,8 @@ func (c Config) defaults() (Config, error) {
 	}
 	// Control-only uses10/s for up to5 members; negotiated chunk mode uses32/s
 	// to allow up to9 renewed-offer acknowledgements plus heartbeats.
-	if c.MaxPeers < 1 || c.MaxPeers > 10 || c.MaxPending < 1 || c.MaxPending > 10 ||
-		c.LeaseTTL < time.Second || c.LeaseTTL > 5*time.Minute ||
+	if c.MaxPeers < 1 || c.MaxPeers > 20 || c.MaxPending < 1 || c.MaxPending > 10 || (c.PeerDegree != 0 && c.PeerDegree != 2 && c.PeerDegree != 4) ||
+		c.LeaseTTL < time.Second || c.LeaseTTL > 30*time.Minute ||
 		c.HandshakeTimeout < 100*time.Millisecond || c.HandshakeTimeout > 30*time.Second ||
 		c.OfferTTL < time.Second || c.OfferTTL < c.HandshakeTimeout || c.OfferTTL > time.Minute ||
 		c.IdleTimeout < 2*c.Heartbeat || c.IdleTimeout > 30*time.Second ||
@@ -69,7 +72,7 @@ type Options struct {
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
 func parentID(code string) (string, error) {
-	if !(strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-")) || !hexID(code[3:], 32) {
+	if !(strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-") || strings.HasPrefix(code, "m4-")) || !hexID(code[3:], 32) {
 		return "", ErrAuth
 	}
 	return digest([]byte("croc/mesh-control-parent/v1/" + code)), nil
@@ -189,7 +192,7 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
-	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
+	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
 		return nil, ErrCapability
 	}
 	if o.Chunks != nil {
@@ -208,14 +211,17 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	parent, e := tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, cfg.MaxPeers+cfg.MaxPending)
+	parent, e := tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
 	if e != nil {
 		cancel()
 		clear(priv)
-		return nil, ErrAdmission
+		return nil, fmt.Errorf("%w: upgraded private relay with scaled multi support required; check password and capacity", ErrAdmission)
 	}
 	m := trusted.Snapshot()
 	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, parent: parent, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}
+	if chunkCapability(o.Chunks) == ScaleFeature {
+		a.joins = rate.NewLimiter(4, 20)
+	}
 	a.wg.Add(2)
 	go a.acceptLoop(id)
 	go a.cleanupLoop()
@@ -403,6 +409,36 @@ func (a *Coordinator) revokePairsLocked(peer string) {
 }
 func (a *Coordinator) planLocked() {
 	peers := a.snapshotLocked()
+	sort.Slice(peers, func(i, j int) bool { return peers[i].ID < peers[j].ID })
+	wanted := map[string]bool{}
+	for i, p := range peers {
+		for j, q := range peers {
+			if i >= j {
+				continue
+			}
+			if chunkCapability(a.options.Chunks) == ScaleFeature && !p.Seed && !q.Seed {
+				continue
+			}
+			if a.config.PeerDegree > 0 {
+				distance := min(j-i, len(peers)-(j-i))
+				if distance > (a.config.PeerDegree+1)/2 {
+					continue
+				}
+			}
+			wanted[p.ID+q.ID] = true
+		}
+	}
+	for key, r := range a.pairs {
+		if !wanted[key] {
+			for _, p := range []Peer{r.offer.Ticket.A, r.offer.Ticket.B} {
+				if live := a.peers[p.ID]; live != nil {
+					a.enqueueLocked(live, Control{Kind: "PEER_REVOKE", LinkID: r.offer.Ticket.Session})
+				}
+			}
+			clear(r.offer.Secret)
+			delete(a.pairs, key)
+		}
+	}
 	for i, left := range peers {
 		for _, right := range peers[i+1:] {
 			p, q := left, right
@@ -410,6 +446,9 @@ func (a *Coordinator) planLocked() {
 				p, q = q, p
 			}
 			key := p.ID + q.ID
+			if !wanted[key] {
+				continue
+			}
 			if _, exists := a.pairs[key]; exists {
 				continue
 			}
@@ -503,7 +542,7 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		if e = a.options.Chunks.Bootstrap(ctx, s, true, a.swarm, a.manifestDigest); e != nil {
 			return
 		}
-		s.enableChunkPackets()
+		s.enableChunkPacketsFor(chunkCapability(a.options.Chunks))
 	}
 	// Pending-handshake quota is released before the long-lived control session.
 	releasePending()
@@ -519,7 +558,7 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		for {
 			select {
 			case item := <-dataOut:
-				err := s.Send(Control{Kind: "CHUNK", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Capability: ChunkFeature, Payload: item.body})
+				err := s.Send(Control{Kind: "CHUNK", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Capability: chunkCapability(a.options.Chunks), Payload: item.body})
 				item.done <- err
 				if err != nil {
 					return
@@ -542,7 +581,7 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		go func() {
 			defer close(dataDone)
 			defer cancel()
-			_ = a.options.Chunks.Run(ctx, ChunkLink{Remote: remote, Send: func(b json.RawMessage) error { return sendChunk(ctx, dataOut, b) }, Receive: dataIn, CanSeed: func() bool { return ctx.Err() == nil }})
+			_ = a.options.Chunks.Run(ctx, ChunkLink{Remote: remote, Send: func(b json.RawMessage) error { return sendChunk(ctx, dataOut, b) }, Receive: dataIn, CanSeed: func() bool { return ctx.Err() == nil }, WireSent: s.WireSent})
 		}()
 		defer func() { cancel(); <-dataDone }()
 	}
@@ -551,13 +590,16 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		limit = rate.NewLimiter(32, 32)
 	}
 	dataLimit := rate.NewLimiter(1024, 32)
+	if chunkCapability(a.options.Chunks) == ScaleFeature {
+		dataLimit = rate.NewLimiter(8192, 256)
+	}
 	for {
 		var m Control
 		if s.Receive(&m, time.Now().Add(a.config.IdleTimeout)) != nil || m.Version != Version || m.Swarm != a.swarm || m.PeerID != p.peer.ID || m.Expires <= a.now().UnixMilli() || m.Expires > p.peer.Expires {
 			return
 		}
 		if m.Kind == "CHUNK" {
-			if a.options.Chunks == nil || m.Capability != ChunkFeature || !dataLimit.Allow() || dispatchChunk(ctx, dataIn, m.Payload) != nil {
+			if a.options.Chunks == nil || m.Capability != chunkCapability(a.options.Chunks) || !dataLimit.Allow() || dispatchChunk(ctx, dataIn, m.Payload) != nil {
 				return
 			}
 			a.mu.Lock()

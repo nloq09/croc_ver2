@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -64,7 +63,7 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
-	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
+	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
 		return nil, ErrCapability
 	}
 	parent, e := parentID(o.Invitation)
@@ -117,7 +116,7 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	}
 	stage = "signed grant"
 	now := time.Now().UnixMilli()
-	if g.Version != Version || g.Swarm != welcome.Swarm || g.Digest != welcome.Digest || g.Peer.ID != welcome.PeerID || !hexID(g.Peer.ID, 16) || g.Peer.Seed != seed || g.Channel != s.ChannelID() || !hexID(g.Token, 32) || g.Expires <= now || g.Expires > time.Now().Add(30*time.Second).UnixMilli() || g.Peer.Expires <= now || g.Peer.Expires > time.Now().Add(5*time.Minute).UnixMilli() || !ed25519.Verify(welcome.PublicKey, grantBytes(g), g.Signature) {
+	if g.Version != Version || g.Swarm != welcome.Swarm || g.Digest != welcome.Digest || g.Peer.ID != welcome.PeerID || !hexID(g.Peer.ID, 16) || g.Peer.Seed != seed || g.Channel != s.ChannelID() || !hexID(g.Token, 32) || g.Expires <= now || g.Expires > time.Now().Add(30*time.Second).UnixMilli() || g.Peer.Expires <= now || g.Peer.Expires > time.Now().Add(maxLease(o.Chunks)).UnixMilli() || !ed25519.Verify(welcome.PublicKey, grantBytes(g), g.Signature) {
 		return fail()
 	}
 	if s.Send(Control{Kind: "PEER_ACCEPT", Version: Version, Swarm: g.Swarm, PeerID: g.Peer.ID, Expires: g.Expires, Grant: &g}) != nil {
@@ -139,7 +138,7 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		if swarm != g.Swarm || hash != g.Digest {
 			return fail()
 		}
-		s.enableChunkPackets()
+		s.enableChunkPacketsFor(chunkCapability(o.Chunks))
 		n.dataIn = make(chan json.RawMessage, 8)
 	}
 	cleanup = false
@@ -159,8 +158,8 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		n.wg.Go(func() {
 			defer n.sourceLost()
 			_ = o.Chunks.Run(n.sourceCtx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
-				return n.send(Control{Kind: "CHUNK", Capability: ChunkFeature, Payload: b})
-			}, Receive: n.dataIn, CanSeed: n.seedAllowed})
+				return n.send(Control{Kind: "CHUNK", Capability: chunkCapability(o.Chunks), Payload: b})
+			}, Receive: n.dataIn, CanSeed: n.seedAllowed, WireSent: s.WireSent})
 		})
 	}
 	return n, nil
@@ -276,7 +275,7 @@ func (n *Node) readControl() {
 			n.cancel()
 			return
 		case "CHUNK":
-			if n.options.Chunks == nil || m.Capability != ChunkFeature || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
+			if n.options.Chunks == nil || m.Capability != chunkCapability(n.options.Chunks) || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
 				return
 			}
 		case "PING":
@@ -373,7 +372,7 @@ func (n *Node) acceptOffer(o Offer) error {
 			active++
 		}
 	}
-	if active >= n.config.MaxPeers-1 {
+	if active >= min(n.config.MaxPeers-1, peerDegree(n.config)) {
 		return ErrCapacity
 	}
 	n.seen[o.Ticket.Session] = true
@@ -461,16 +460,19 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 		return
 	}
 	if n.options.Chunks != nil {
-		s.enableChunkPackets()
+		s.enableChunkPacketsFor(chunkCapability(n.options.Chunks))
 		in := make(chan json.RawMessage, 8)
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
 			defer link.cancel()
-			_ = n.options.Chunks.Run(ctx, ChunkLink{Remote: other, Send: func(body json.RawMessage) error { m := makeMessage("CHUNK"); m.Payload = body; return s.Send(m) }, Receive: in, CanSeed: n.seedAllowed})
+			_ = n.options.Chunks.Run(ctx, ChunkLink{Remote: other, Send: func(body json.RawMessage) error { m := makeMessage("CHUNK"); m.Payload = body; return s.Send(m) }, Receive: in, CanSeed: n.seedAllowed, WireSent: s.WireSent})
 		}()
 		defer func() { link.cancel(); <-done }()
 		limit := rate.NewLimiter(1024, 32)
+		if chunkCapability(n.options.Chunks) == ScaleFeature {
+			limit = rate.NewLimiter(8192, 256)
+		}
 		for {
 			var m peerMessage
 			if s.Receive(&m, minTime(time.Now().Add(n.config.IdleTimeout), time.UnixMilli(t.Expires))) != nil || !valid(m) || m.Kind != "CHUNK" || !limit.Allow() || dispatchChunk(ctx, in, m.Payload) != nil {

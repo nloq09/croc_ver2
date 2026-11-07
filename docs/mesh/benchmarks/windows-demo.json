@@ -1,0 +1,192 @@
+{
+  "metadata": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "cpu_count": 16,
+    "cpu_description": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "harness_sha256": "b105db31b21fb4e78d9eb2c8809fadbeb777bc8752b56cf4cc5be539008c823d",
+    "binary_sha256": "d6e10a2fd33f16cd9b1a39f423667c5de1fd085f8db9dd52ed15d5d8afefdfe1",
+    "source_revision": "761f2f9a3b4ce4b98b7de84665680b7da8e3c641",
+    "source_dirty": true,
+    "go_version": "go version go1.27.3 windows/amd64",
+    "note": "local private relay; sequential isolated cases; first receiver completes before fanout except cold-start; wall includes initial transfer/startup",
+    "byte_scope": "payload separate from framed ciphertext; proxy counters are actual forwarded TCP application bytes, exclude IP/TCP/retransmissions; direct UDP data bypasses relay counters",
+    "small_files_adapter": "same deterministic ZIP_STORED input in every mode; every member checked; mesh still single-file",
+    "packet_loss_note": "Python does not drop IP packets; Docker lab netem applies only the isolated relay namespace",
+    "netem_delay": null,
+    "netem_loss": null,
+    "goroutine_scope": "Mesh settled_max_goroutines is the maximum settled source/recipient snapshot, not an observed transfer peak; native peak_observed_goroutines scans source samples. Early mesh report field names corrected without changing measured counts."
+  },
+  "rows": [
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "repetition": 1,
+      "receivers": 3,
+      "input_bytes": 4194304,
+      "workload": "single-binary",
+      "sha256": "e0173f30fa807195ce87d76b22d74bd673ebe50808c588ce0af0eec219d17bc1",
+      "all_checksums_verified": true,
+      "wall_seconds": 3.006155100010801,
+      "arrival_policy": "first receiver completes before fanout",
+      "receiver_seconds": [
+        2.277860900037922,
+        0.6033542000222951,
+        0.48501639999449253
+      ],
+      "receiver_goodput_Bps": [
+        1841334.5608286147,
+        6951644.655568839,
+        8647757.065632476
+      ],
+      "jain_goodput_fairness": 0.8015291047062826,
+      "sender_payload_bytes": 4194304,
+      "peer_payload_bytes": 8388608,
+      "receiver_mesh_stats": [
+        {
+          "bytes_from_sender": 4194304,
+          "bytes_from_peers": 0,
+          "payload_bytes_sent": 6193152,
+          "data_payload_received": 4194304,
+          "verified_chunks": 128,
+          "recovered_bytes": 0,
+          "framed_wire_bytes_sent": 8619499,
+          "goroutines": 23,
+          "heap_bytes": 3104304,
+          "connected_links": 3,
+          "Requests": 128,
+          "ACKs": 189,
+          "Cancels": 0,
+          "CorruptChunks": 0,
+          "LateData": 0,
+          "NotFound": 0,
+          "scheduler": {
+            "Outstanding": 0,
+            "PeakOutstanding": 2,
+            "Timeouts": 0,
+            "Reassignments": 0,
+            "Duplicates": 0,
+            "StaleAvailability": 0,
+            "CircuitBreaks": 0,
+            "ResponseSamples": 128,
+            "ResponseMicros": 433498
+          }
+        },
+        {
+          "bytes_from_sender": 0,
+          "bytes_from_peers": 4194304,
+          "payload_bytes_sent": 2195456,
+          "data_payload_received": 4194304,
+          "verified_chunks": 128,
+          "recovered_bytes": 0,
+          "framed_wire_bytes_sent": 3234848,
+          "goroutines": 23,
+          "heap_bytes": 1619392,
+          "connected_links": 3,
+          "Requests": 128,
+          "ACKs": 67,
+          "Cancels": 0,
+          "CorruptChunks": 0,
+          "LateData": 0,
+          "NotFound": 0,
+          "scheduler": {
+            "Outstanding": 0,
+            "PeakOutstanding": 2,
+            "Timeouts": 0,
+            "Reassignments": 0,
+            "Duplicates": 0,
+            "StaleAvailability": 0,
+            "CircuitBreaks": 0,
+            "ResponseSamples": 128,
+            "ResponseMicros": 515397
+          }
+        },
+        {
+          "bytes_from_sender": 0,
+          "bytes_from_peers": 4194304,
+          "payload_bytes_sent": 0,
+          "data_payload_received": 4194304,
+          "verified_chunks": 128,
+          "recovered_bytes": 0,
+          "framed_wire_bytes_sent": 241789,
+          "goroutines": 23,
+          "heap_bytes": 2659816,
+          "connected_links": 3,
+          "Requests": 128,
+          "ACKs": 0,
+          "Cancels": 0,
+          "CorruptChunks": 0,
+          "LateData": 0,
+          "NotFound": 0,
+          "scheduler": {
+            "Outstanding": 0,
+            "PeakOutstanding": 4,
+            "Timeouts": 0,
+            "Reassignments": 0,
+            "Duplicates": 0,
+            "StaleAvailability": 0,
+            "CircuitBreaks": 0,
+            "ResponseSamples": 128,
+            "ResponseMicros": 513680
+          }
+        }
+      ],
+      "preloaded_seeder_payload_bytes": 6193152,
+      "sender_framed_ciphertext_bytes": 5739056,
+      "sender_primary_proxy_tcp_up_bytes": 5748733,
+      "relay_tcp_ingress_bytes": 17862888,
+      "relay_tcp_egress_bytes": 17867869,
+      "relay_bytes_source": "relay accepted-socket counters",
+      "payload_bytes_source": "mesh successful writes",
+      "sender_cpu_seconds": 0.328125,
+      "total_sampled_cpu_seconds": 2.125,
+      "sender_peak_rss_bytes": 25292800,
+      "sum_process_peak_rss_bytes": 129163264,
+      "peak_process_resources": {
+        "relay": {
+          "rss_bytes": 24444928,
+          "handles": 244
+        },
+        "sender": {
+          "rss_bytes": 25292800,
+          "handles": 240
+        },
+        "r0": {
+          "rss_bytes": 26136576,
+          "handles": 240
+        },
+        "r1": {
+          "rss_bytes": 26079232,
+          "handles": 240
+        },
+        "r2": {
+          "rss_bytes": 27209728,
+          "handles": 247
+        }
+      },
+      "sender_peak_handles": 240,
+      "peak_observed_goroutines": null,
+      "settled_max_goroutines": 26,
+      "proxy_peak_connections": 13,
+      "retries": 0,
+      "timeouts": 0,
+      "hash_failures": 0,
+      "completion_rate": 1,
+      "seeder_churn_exercised": false,
+      "rate": "32MiB/s",
+      "size_argument": "4194304"
+    }
+  ],
+  "summary": [
+    {
+      "mode": "mesh",
+      "profile": "lan",
+      "receivers": 3,
+      "size_argument": "4194304",
+      "samples": 1,
+      "median_seconds": 3.006155100010801,
+      "p95_seconds": 3.006155100010801,
+      "p95_note": "nearest-rank; with3samples this is the maximum, not a stable tail estimate",
+      "median_sender_payload_bytes": 4194304
+    }
+  ]
+}

@@ -207,6 +207,7 @@ func newApp() *cli.App {
 				&cli.IntFlag{Name: "max-pending-handshakes-per-source", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES_PER_SOURCE, Usage: "maximum incomplete handshakes per source IP per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES_PER_SOURCE"}},
 				&cli.DurationFlag{Name: "first-message-timeout", Value: tcp.DEFAULT_FIRST_MESSAGE_TIMEOUT, Usage: "maximum time from accepting a connection to its first complete protocol message", EnvVars: []string{"CROC_FIRST_MESSAGE_TIMEOUT"}},
 				&cli.DurationFlag{Name: "handshake-timeout", Value: tcp.DEFAULT_HANDSHAKE_TIMEOUT, Usage: "maximum time for an initial relay handshake", EnvVars: []string{"CROC_HANDSHAKE_TIMEOUT"}},
+				&cli.BoolFlag{Name: "metrics", Usage: "emit aggregate relay TCP byte/connection counters without identifiers"},
 				&cli.IntFlag{Name: "source-join-limit", Value: tcp.DEFAULT_SOURCE_JOIN_LIMIT, Usage: "maximum room joins per source IP in the admission window", EnvVars: []string{"CROC_SOURCE_JOIN_LIMIT"}},
 				&cli.IntFlag{Name: "room-join-limit", Value: tcp.DEFAULT_ROOM_JOIN_LIMIT, Usage: "maximum joins per room in the admission window", EnvVars: []string{"CROC_ROOM_JOIN_LIMIT"}},
 				&cli.DurationFlag{Name: "join-limit-window", Value: tcp.DEFAULT_JOIN_LIMIT_WINDOW, Usage: "sliding window for relay admission limits", EnvVars: []string{"CROC_JOIN_LIMIT_WINDOW"}},
@@ -852,7 +853,7 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
-	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") {
+	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file send")
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
@@ -1256,7 +1257,7 @@ Run croc with no argument and paste the link at the prompt, or use:
 	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
 		return errors.New("mesh control invitation requires mesh-control; not file receive")
 	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") {
+	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file receive")
 	}
 	if croc.IsMultiCode(crocOptions.SharedSecret) {
@@ -1419,6 +1420,27 @@ func relay(c *cli.Context) (err error) {
 		}
 	}
 
+	var traffic *tcp.TrafficCounters
+	if c.Bool("metrics") {
+		traffic = &tcp.TrafficCounters{}
+		trafficCtx, stopTraffic := context.WithCancel(c.Context)
+		trafficDone := make(chan struct{})
+		defer func() { stopTraffic(); <-trafficDone }()
+		go func() {
+			defer close(trafficDone)
+			ticker := time.NewTicker(200 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-trafficCtx.Done():
+					return
+				case <-ticker.C:
+					wire, _ := json.Marshal(traffic.Snapshot())
+					fmt.Fprintln(os.Stdout, "relay_metrics", string(wire))
+				}
+			}
+		}()
+	}
 	tcpPorts := strings.Join(ports[1:], ",")
 	capabilitySet, capabilityErr := tcp.NewRelayCapabilitySet(min(len(ports)-1, 8))
 	if capabilityErr != nil {
@@ -1444,6 +1466,7 @@ func relay(c *cli.Context) (err error) {
 				tcp.WithHandshakeTimeout(handshakeTimeout),
 				tcp.WithAdmissionLimits(sourceJoinLimit, roomJoinLimit, joinLimitWindow),
 				tcp.WithFastAdmission(capabilitySet),
+				tcp.WithTrafficCounters(traffic),
 				tcp.WithCtx(c.Context),
 			)
 			if err != nil {
@@ -1467,6 +1490,7 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithHandshakeTimeout(handshakeTimeout),
 		tcp.WithAdmissionLimits(sourceJoinLimit, roomJoinLimit, joinLimitWindow),
 		tcp.WithFastAdmission(capabilitySet),
+		tcp.WithTrafficCounters(traffic),
 		tcp.WithCtx(c.Context),
 		tcp.WithRoomPairedCallback(roomPaired),
 		tcp.WithRoomProtocolCallback(roomProtocol),

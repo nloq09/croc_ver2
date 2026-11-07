@@ -26,7 +26,8 @@ func (s *ChunkScheduler) Restore(v *mesh.VerifiedChunkSet, file mesh.FileID) err
 		if len(s.chunks[i].owners) != 0 {
 			return ErrProtocol
 		}
-		if v.Has(mesh.ChunkID{File: file, Index: i}) {
+		if v.Has(mesh.ChunkID{File: file, Index: i}) && s.chunks[i].state != Verified {
+			s.remaining--
 			s.chunks[i].state = Verified
 		}
 	}

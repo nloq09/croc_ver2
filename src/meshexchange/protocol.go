@@ -12,7 +12,8 @@ import (
 )
 
 const Version = 1
-const MaxChunks = 1024 // single-file MVP, at most32MiB; phase01 format is unchanged
+const LegacyMaxChunks = 1024
+const MaxChunks = mesh.MaxChunks // bounded2GiB; only negotiated m4 accepts >32MiB
 const MaxFrameBytes = 48 * 1024
 
 var ErrProtocol = errors.New("invalid mesh chunk message")
@@ -50,6 +51,9 @@ func bounds(f mesh.File, index int) (int64, int, error) {
 }
 func decodeFrame(raw []byte, manifest mesh.Manifest) (Frame, error) {
 	var m Frame
+	if len(manifest.Files) != 1 || manifest.Files[0].ChunkCount < 0 || manifest.Files[0].ChunkCount > MaxChunks {
+		return m, ErrProtocol
+	}
 	if len(raw) > MaxFrameBytes || strictDecode(raw, &m) != nil || m.Version != Version || m.Swarm != manifest.Swarm || m.Digest != manifest.Digest {
 		return m, ErrProtocol
 	}

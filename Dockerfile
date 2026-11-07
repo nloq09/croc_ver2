@@ -10,7 +10,8 @@ RUN go mod download
 
 COPY . .
 
-RUN npm ci --prefix web \
+# Alpine uses musl; select the matching locked optional native CSS/build modules.
+RUN npm ci --prefix web --libc=musl \
     && npm run embed --prefix web
 
 ARG TARGETOS

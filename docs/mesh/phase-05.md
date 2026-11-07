@@ -103,6 +103,8 @@ match. At100MB/20 recipients mesh reduces median source payload77.43% and wall
 time from61.358s native relay to34.984s, but relay ingress increases about42%.
 At1GB/2 recipients mesh is slower (200.148s versus67.204s) despite25.79% source
 payload offload. Three repeats are descriptive, not stable p95/tail estimates.
+Another12 actual Linux/Docker netem samples cover configured1%/5% loss and25ms
+relay-egress delay, with all hashes matching and kernel drop counters retained.
 
 Local fuzz ran with2 workers:127,260 codec and144,541 manifest executions,
 no crash. Core/new TCP counter races passed (meshexchange113.677s), followed by
@@ -132,9 +134,33 @@ pre-existing platform failures remain as recorded in prior reports:
 
 These include Windows symlink privileges, POSIX `/bin/bash`/line endings and
 opened-directory replacement; a local all-green full suite is not claimed.
-Docker Compose parsing passed locally; the Docker Desktop Linux daemon was not
-running, so actual Docker/netem execution is delegated to the isolated Linux CI
-gate and must be assessed from that run's real artifacts, not inferred from YAML.
+Docker Desktop Linux later became available. Production Compose build, two-port
+health/password checks, `CROC_SECRET_FILE` m4 inference and inline/file conflict
+rejection passed. Both actual netem loss profiles passed; see the raw Linux
+JSON/CSV, environment and `qdisc.txt` in [benchmark results](benchmark.md).
+The first image build exposed a missing Alpine Lightning CSS native module;
+`npm ci --libc=musl` selects the matching locked optional module without changing
+dependency versions. Raw benchmarks are excluded from the image build context,
+also avoiding Docker/OneDrive reparse-file context errors observed locally.
+The existing web dependency audit still reports2 moderate and1 high finding;
+dependency remediation is outside this mesh change and remains a release review.
+
+Local full Linux `go test -timeout 5m ./...` passes on Alpine3.24.4 with
+Go1.27.3, Bash5.3.9, GCC15.2 and Info-ZIP6.0, non-root UID1000,4CPU/6GiB limits.
+Core Linux `-race` also passes (meshcontrol13.539s, meshexchange99.123s,
+TCP13.564s). [Raw validation](benchmarks/linux-validation.json) retains commands,
+tool versions, source archive SHA256 and output. Go source is exact `5280278b`;
+the follow-up changes only Docker/context and evidence/docs. Initial attempts
+exposed Windows `git archive` CRLF conversion and BusyBox unzip's missing `-Z`;
+the final full run uses `git -c core.autocrlf=false archive` and Info-ZIP.
+Both environment corrections and the initial failures are recorded explicitly.
+
+For implementation commit `5280278b`, [CI](https://github.com/nloq09/croc_ver2/actions/runs/42360855720),
+[Multi transport](https://github.com/nloq09/croc_ver2/actions/runs/42360855721) and
+[Mesh scaling gates](https://github.com/nloq09/croc_ver2/actions/runs/42360855677)
+did not start any runner because GitHub reported account payments/spending limits.
+No successful Actions conclusion is claimed and retrying cannot fix that account
+block. Local Linux evidence is distinct from the pending multi-platform CI gate.
 
 ## Remaining limits and next work
 

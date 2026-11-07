@@ -1,0 +1,113 @@
+{
+  "go_source_revision": "5280278b61de873842265fefba95d17d0d42eb67",
+  "followup_scope": "Docker libc/context and documentation/raw evidence only; Go implementation unchanged",
+  "canonical_archive_command": "git -c core.autocrlf=false archive --format=tar --output=source.tar 5280278b61de873842265fefba95d17d0d42eb67",
+  "canonical_archive_sha256": "0e996d6330124eaba70436510e766c6c0bfe80464a83461cd3357ac3b09788ae",
+  "environment": [
+    "go version go1.27.3 linux/amd64",
+    "GNU bash, version 5.3.9(1)-release (x86_64-alpine-linux-musl)",
+    "gcc (Alpine 15.2.0) 15.2.0",
+    "UnZip 6.00 of 20 April 2009, by Info-ZIP.  Maintained by C. Spieler.  Send",
+    "NAME=\"Alpine Linux\"",
+    "ID=alpine",
+    "VERSION_ID=3.24.4",
+    "PRETTY_NAME=\"Alpine Linux v3.24\"",
+    "HOME_URL=\"https://alpinelinux.org/\"",
+    "BUG_REPORT_URL=\"https://gitlab.alpinelinux.org/alpine/aports/-/issues\""
+  ],
+  "resource_limits": {
+    "logical_cpu_quota": 4,
+    "GOMAXPROCS": 4,
+    "GOFLAGS": "-p=4",
+    "container_memory": "6g",
+    "uid": 1000
+  },
+  "full_command": "go test -timeout 5m ./...",
+  "full_exit": 0,
+  "full_output": [
+    "ok  \tgithub.com/schollz/croc/v11\t0.166s",
+    "ok  \tgithub.com/schollz/croc/v11/cmd/croc-update\t0.005s",
+    "?   \tgithub.com/schollz/croc/v11/cmd/croc-web\t[no test files]",
+    "ok  \tgithub.com/schollz/croc/v11/internal/cli\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/internal/sshclient\t0.017s",
+    "ok  \tgithub.com/schollz/croc/v11/internal/tailcat\t0.830s",
+    "ok  \tgithub.com/schollz/croc/v11/internal/update\t9.618s",
+    "?   \tgithub.com/schollz/croc/v11/scripts/transport-fixture\t[no test files]",
+    "ok  \tgithub.com/schollz/croc/v11/src/bundle\t0.005s",
+    "ok  \tgithub.com/schollz/croc/v11/src/cli\t1.439s",
+    "ok  \tgithub.com/schollz/croc/v11/src/codephrase\t0.010s",
+    "ok  \tgithub.com/schollz/croc/v11/src/comm\t0.692s",
+    "ok  \tgithub.com/schollz/croc/v11/src/compress\t0.035s",
+    "ok  \tgithub.com/schollz/croc/v11/src/croc\t44.343s",
+    "ok  \tgithub.com/schollz/croc/v11/src/crypt\t0.383s",
+    "ok  \tgithub.com/schollz/croc/v11/src/diskusage\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/src/install\t1.470s",
+    "ok  \tgithub.com/schollz/croc/v11/src/logger\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/src/mesh\t0.089s",
+    "ok  \tgithub.com/schollz/croc/v11/src/meshcontrol\t7.628s",
+    "ok  \tgithub.com/schollz/croc/v11/src/meshexchange\t50.667s",
+    "ok  \tgithub.com/schollz/croc/v11/src/message\t0.244s",
+    "ok  \tgithub.com/schollz/croc/v11/src/mnemonicode\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/src/models\t1.508s",
+    "ok  \tgithub.com/schollz/croc/v11/src/pakekey\t0.056s",
+    "ok  \tgithub.com/schollz/croc/v11/src/publicrelay\t0.031s",
+    "ok  \tgithub.com/schollz/croc/v11/src/receivefs\t0.161s",
+    "ok  \tgithub.com/schollz/croc/v11/src/redact\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/src/sshshare\t0.252s",
+    "ok  \tgithub.com/schollz/croc/v11/src/store\t2.977s",
+    "ok  \tgithub.com/schollz/croc/v11/src/storeclient\t0.437s",
+    "ok  \tgithub.com/schollz/croc/v11/src/storecrypto\t0.009s",
+    "ok  \tgithub.com/schollz/croc/v11/src/tailcattransport\t5.540s",
+    "ok  \tgithub.com/schollz/croc/v11/src/tcp\t6.172s",
+    "ok  \tgithub.com/schollz/croc/v11/src/termui\t0.005s",
+    "ok  \tgithub.com/schollz/croc/v11/src/utils\t2.239s",
+    "?   \tgithub.com/schollz/croc/v11/src/version\t[no test files]",
+    "ok  \tgithub.com/schollz/croc/v11/src/webassets\t0.004s",
+    "ok  \tgithub.com/schollz/croc/v11/src/webcli\t0.017s",
+    "ok  \tgithub.com/schollz/croc/v11/src/webrelay\t0.017s"
+  ],
+  "race_command": "go test -race -timeout 5m ./src/mesh ./src/meshcontrol ./src/meshexchange ./src/pakekey ./src/tcp",
+  "core_race_exit": 0,
+  "race_output": [
+    "ok  \tgithub.com/schollz/croc/v11/src/mesh\t1.342s",
+    "ok  \tgithub.com/schollz/croc/v11/src/meshcontrol\t13.539s",
+    "ok  \tgithub.com/schollz/croc/v11/src/meshexchange\t99.123s",
+    "ok  \tgithub.com/schollz/croc/v11/src/pakekey\t1.388s",
+    "ok  \tgithub.com/schollz/croc/v11/src/tcp\t13.564s"
+  ],
+  "initial_archive_conversion": {
+    "full_exit": 1,
+    "cause": "git archive inherited Windows core.autocrlf=true, producing CRLF shell/release fixtures; regenerated with core.autocrlf=false and reran entire full suite",
+    "failed_tests": [
+      "TestInstallerInstallsVerifiedPair",
+      "TestInstallerDeterminesLatestVersion",
+      "TestInstallerLatestVersionFailures",
+      "TestLinux32BitTargetsRemainInInstallerAndReleaseBuilds"
+    ]
+  },
+  "intermediate_alpine_tooling_failure": {
+    "full_exit": 1,
+    "failed_test": "TestInstallerInstallsVerifiedPair/Windows",
+    "cause": "BusyBox unzip lacks -Z; installed Info-ZIP in the test image and reran the entire suite"
+  },
+  "production_container_checks": [
+    "image build with npm --libc=musl",
+    "two-port protocol/password health",
+    "file invitation m4 inference",
+    "inline/file secret conflict rejection"
+  ],
+  "production_container_checks_passed": true,
+  "netem": {
+    "profiles": [
+      "25ms relay-egress/1% configured loss",
+      "25ms relay-egress/5% configured loss"
+    ],
+    "samples": 12,
+    "all_checksums_verified": true,
+    "observed_kernel_drops": [
+      271,
+      1946
+    ]
+  },
+  "github_actions": "not started: account payment/spending limit; local evidence is not an Actions success"
+}

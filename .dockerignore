@@ -6,6 +6,7 @@ croc-web
 tmp
 bin
 artifacts
+docs/mesh/benchmarks
 web/.e2e
 web/coverage
 web/dist

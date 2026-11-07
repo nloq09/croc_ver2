@@ -1,0 +1,3 @@
+qdisc netem 8001: root refcnt 17 limit 1000 delay 25ms loss 1% seed 13628799167861294086
+ Sent 74986557 bytes 55188 pkt (dropped 271, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0

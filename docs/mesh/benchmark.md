@@ -219,6 +219,31 @@ ports or host networking. Relay-egress delay25ms means a nominal50ms pair
 request/response traversal, not a measured physical WAN RTT.1%/5% loss is genuine
 kernel netem; TCP retransmits transparently and every successful sample must
 still match SHA256. `qdisc.txt` preserves actual kernel drop/queue counters.
-The local Windows Docker daemon was unavailable, so actual loss results require
-the Linux CI gate and its `mesh-netem-results` artifact; Compose parsing alone
-is not evidence of a successful loss run.
+The Linux engine later became available locally, so both profiles were actually
+run on Docker Desktop29.8.2/WSL2 kernel6.18.54.1,16 logical CPUs and
+16,624,013,312 VM memory bytes. The benchmark container is limited to2GiB and
+the relay to512MiB. These are separate Linux/container measurements from the
+Windows process matrix, not a measured physical WAN.
+
+- Configured1% loss: no-seed median22.144s versus17.328s mesh; sender payload
+  8,388,608 versus6,094,848 bytes (27.34% offload).
+- Configured5% loss:45.875s versus35.696s; sender payload8,388,608 versus
+  6,029,312 bytes (28.13% offload).
+
+Each profile uses2 recipients,4MiB and3 repetitions of each mode:12 successful
+samples total, all SHA256
+`e0173f30fa807195ce87d76b22d74bd673ebe50808c588ce0af0eec219d17bc1`.
+See [1% JSON](benchmarks/docker-netem-1/netem.json),
+[CSV](benchmarks/docker-netem-1/netem.csv),
+[kernel counters](benchmarks/docker-netem-1/qdisc.txt) and
+[5% JSON](benchmarks/docker-netem-5/netem.json),
+[CSV](benchmarks/docker-netem-5/netem.csv),
+[kernel counters](benchmarks/docker-netem-5/qdisc.txt).
+Kernel counters record271 and1,946 drops respectively. Configured probabilities
+are not asserted to equal a precise observed physical packet-loss percentage;
+TCP/offload segmentation and retransmissions affect these counters. Per-run
+environment/image identifiers are alongside the reports.
+
+GitHub Actions for the pushed implementation was blocked before any runner
+started by account payment/spending limits. Local Docker evidence above is not
+a claim that the Linux CI gate passed; rerun it after that account block is fixed.

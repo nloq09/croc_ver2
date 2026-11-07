@@ -1,0 +1,1 @@
+Measured on 2026-11-07T09:55:49.3544875Z Source revision 5280278b61de873842265fefba95d17d0d42eb67 16 logical CPUs; memory=16624013312 bytes; kernel=6.18.54.1-microsoft-standard-WSL2 Docker engine 29.8.2 Production image sha256:252cc44ef1e23ab667ca110e26dc62bd8fa543208065606ceacb55864341c8bc

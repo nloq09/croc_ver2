@@ -206,6 +206,24 @@ It does not change `send --mesh` or accept `m1-` invitations. See the
 [working CLI, APIs and test report](docs/mesh/phase-02.md) and
 [control protocol, security and bounds](docs/mesh/control-plane.md).
 
+### Experimental peer chunk exchange (phase 03)
+
+```sh
+croc --relay YOUR_RELAY:9009 mesh-transfer --listen dataset.bin --max-peers 2 --duration 90s
+# Export CROC_SECRET with the displayed m3- invitation in receiver terminals.
+croc --relay YOUR_RELAY:9009 mesh-transfer --out received-B --seed --duration 60s
+# Start C after B completes; B remains online to seed verified chunks.
+croc --relay YOUR_RELAY:9009 mesh-transfer --out received-C --duration 40s
+```
+
+`mesh-transfer` sends actual peer DATA over authenticated private-relay links.
+It verifies every chunk before temporary-file writes, rehashes seed reads and
+publishes only after full SHA256 verification, without replacing an existing file.
+The MVP supports one regular file up to32MiB; seed consent is off by default.
+It is separate from `send --mesh` and `mesh-control`, with explicit `m3-`/
+`mesh-chunks-v1` negotiation. See [working commands, measured A/B/C and baseline](docs/mesh/phase-03.md)
+and [protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

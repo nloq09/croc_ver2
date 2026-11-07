@@ -3,7 +3,9 @@ package meshcontrol
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,12 +49,16 @@ type Node struct {
 	stats          Stats
 	seedRevoked    bool
 	wg             sync.WaitGroup
+	dataIn         chan json.RawMessage
 }
 
 func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	cfg, e := o.Config.defaults()
 	if e != nil || o.Relay == "" {
 		return nil, ErrProtocol
+	}
+	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
+		return nil, ErrCapability
 	}
 	parent, e := parentID(o.Invitation)
 	if e != nil {
@@ -83,12 +89,15 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	}
 	cleanup := true
 	stage = "HELLO"
+	if o.Chunks != nil {
+		stage = "HELLO (mesh-chunks-v1 upgrade required)"
+	}
 	defer func() {
 		if cleanup {
 			s.Close()
 		}
 	}()
-	if s.Send(Control{Kind: "HELLO", Version: Version, Seed: seed, Expires: time.Now().Add(cfg.HandshakeTimeout).UnixMilli()}) != nil {
+	if s.Send(Control{Kind: "HELLO", Version: Version, Seed: seed, Expires: time.Now().Add(cfg.HandshakeTimeout).UnixMilli(), Capability: chunkCapability(o.Chunks)}) != nil {
 		return fail()
 	}
 	var welcome Control
@@ -96,6 +105,9 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		return fail()
 	}
 	g := *welcome.Grant
+	if g.Capability != chunkCapability(o.Chunks) {
+		return fail()
+	}
 	stage = "signed grant"
 	now := time.Now().UnixMilli()
 	if g.Version != Version || g.Swarm != welcome.Swarm || g.Digest != welcome.Digest || g.Peer.ID != welcome.PeerID || !hexID(g.Peer.ID, 16) || g.Peer.Seed != seed || g.Channel != s.ChannelID() || !hexID(g.Token, 32) || g.Expires <= now || g.Expires > time.Now().Add(30*time.Second).UnixMilli() || g.Peer.Expires <= now || g.Peer.Expires > time.Now().Add(5*time.Minute).UnixMilli() || !ed25519.Verify(welcome.PublicKey, grantBytes(g), g.Signature) {
@@ -110,10 +122,29 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		return fail()
 	}
 	n := &Node{options: o, config: cfg, ctx: ctx, cancel: cancel, session: s, public: append([]byte(nil), welcome.PublicKey...), swarm: g.Swarm, manifestDigest: g.Digest, self: g.Peer, peers: map[string]Peer{}, links: map[string]*peerLink{}, seen: map[string]bool{}}
+	if o.Chunks != nil {
+		if e = o.Chunks.Bootstrap(ctx, s, false, g.Swarm, g.Digest); e != nil {
+			return fail()
+		}
+		swarm, hash := o.Chunks.Identity()
+		if swarm != g.Swarm || hash != g.Digest {
+			return fail()
+		}
+		s.enableChunkPackets()
+		n.dataIn = make(chan json.RawMessage, 8)
+	}
 	cleanup = false
 	n.wg.Add(2)
 	go n.readControl()
 	go n.heartbeat()
+	if o.Chunks != nil {
+		n.wg.Go(func() {
+			defer n.cancel()
+			_ = o.Chunks.Run(ctx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
+				return n.send(Control{Kind: "CHUNK", Capability: ChunkFeature, Payload: b})
+			}, Receive: n.dataIn, CanSeed: n.seedAllowed})
+		})
+	}
 	return n, nil
 }
 func (n *Node) Done() <-chan struct{} { return n.ctx.Done() }
@@ -133,6 +164,11 @@ func (n *Node) Snapshot() Stats {
 	return s
 }
 func (n *Node) Identity() Peer { n.mu.Lock(); defer n.mu.Unlock(); return n.self }
+func (n *Node) seedAllowed() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.self.Seed && !n.seedRevoked && n.ctx.Err() == nil
+}
 
 // CanSeedChunk is a permission gate for a future data plane. Consent or a peer
 // have-map alone is insufficient: the chunk must already pass phase01 SHA256
@@ -199,6 +235,10 @@ func (n *Node) readControl() {
 			return
 		}
 		switch m.Kind {
+		case "CHUNK":
+			if n.options.Chunks == nil || m.Capability != ChunkFeature || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
+				return
+			}
 		case "PING":
 			if len(m.Peers) > n.config.MaxPeers {
 				return
@@ -278,7 +318,7 @@ func (n *Node) acceptOffer(o Offer) error {
 	if n.seedRevoked && (o.Ticket.A.ID == n.self.ID && o.Ticket.A.Seed || o.Ticket.B.ID == n.self.ID && o.Ticket.B.Seed) {
 		return nil
 	}
-	if verifyOffer(o, n.public, n.swarm, n.manifestDigest, n.self, time.Now()) != nil || n.seen[o.Ticket.Session] || len(n.seen) >= 512 {
+	if verifyOffer(o, n.public, n.swarm, n.manifestDigest, n.self, time.Now()) != nil || o.Ticket.Capability != chunkCapability(n.options.Chunks) || n.seen[o.Ticket.Session] || len(n.seen) >= 512 {
 		return ErrAuth
 	}
 	// Revoke messages can race the old link's cleanup; count only live links.
@@ -311,15 +351,17 @@ func (n *Node) acceptOffer(o Offer) error {
 }
 
 type peerMessage struct {
-	Kind           string       `json:"kind"`
-	Version        int          `json:"version"`
-	Swarm          mesh.SwarmID `json:"swarm_id"`
-	PeerID         string       `json:"peer_id"`
-	RemoteID       string       `json:"remote_id"`
-	Session        string       `json:"session_id"`
-	ManifestDigest string       `json:"manifest_digest"`
-	Expires        int64        `json:"expires"`
-	Seed           bool         `json:"seed"`
+	Kind           string          `json:"kind"`
+	Version        int             `json:"version"`
+	Swarm          mesh.SwarmID    `json:"swarm_id"`
+	PeerID         string          `json:"peer_id"`
+	RemoteID       string          `json:"remote_id"`
+	Session        string          `json:"session_id"`
+	ManifestDigest string          `json:"manifest_digest"`
+	Expires        int64           `json:"expires"`
+	Seed           bool            `json:"seed"`
+	Capability     string          `json:"capability,omitempty"`
+	Payload        json.RawMessage `json:"payload,omitempty"`
 }
 
 func pairRoom(t Ticket) string { return digest([]byte(Feature + "/pair-room/" + t.Session)) }
@@ -354,10 +396,10 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 	}
 	defer s.Close()
 	makeMessage := func(kind string) peerMessage {
-		return peerMessage{kind, Version, t.Swarm, me.ID, other.ID, t.Session, t.Digest, t.Expires, me.Seed}
+		return peerMessage{Kind: kind, Version: Version, Swarm: t.Swarm, PeerID: me.ID, RemoteID: other.ID, Session: t.Session, ManifestDigest: t.Digest, Expires: t.Expires, Seed: me.Seed, Capability: t.Capability}
 	}
 	valid := func(m peerMessage) bool {
-		return m.Version == Version && m.Swarm == t.Swarm && m.PeerID == other.ID && m.RemoteID == me.ID && m.Session == t.Session && m.ManifestDigest == t.Digest && m.Expires == t.Expires && m.Expires > time.Now().UnixMilli() && m.Seed == other.Seed
+		return m.Version == Version && m.Swarm == t.Swarm && m.PeerID == other.ID && m.RemoteID == me.ID && m.Session == t.Session && m.ManifestDigest == t.Digest && m.Expires == t.Expires && m.Expires > time.Now().UnixMilli() && m.Seed == other.Seed && m.Capability == t.Capability
 	}
 	var hello peerMessage
 	if role == 0 {
@@ -377,6 +419,24 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 	n.mu.Unlock()
 	if n.send(Control{Kind: "PEER_ACCEPT", LinkID: t.Session}) != nil {
 		return
+	}
+	if n.options.Chunks != nil {
+		s.enableChunkPackets()
+		in := make(chan json.RawMessage, 8)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer link.cancel()
+			_ = n.options.Chunks.Run(ctx, ChunkLink{Remote: other, Send: func(body json.RawMessage) error { m := makeMessage("CHUNK"); m.Payload = body; return s.Send(m) }, Receive: in, CanSeed: n.seedAllowed})
+		}()
+		defer func() { link.cancel(); <-done }()
+		limit := rate.NewLimiter(1024, 32)
+		for {
+			var m peerMessage
+			if s.Receive(&m, minTime(time.Now().Add(n.config.IdleTimeout), time.UnixMilli(t.Expires))) != nil || !valid(m) || m.Kind != "CHUNK" || !limit.Allow() || dispatchChunk(ctx, in, m.Payload) != nil {
+				return
+			}
+		}
 	}
 	writerDone := make(chan struct{})
 	go func() {

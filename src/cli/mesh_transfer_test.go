@@ -1,0 +1,36 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestMeshTransferFlagValidation(t *testing.T) {
+	t.Setenv("LOGGER", "")
+	t.Setenv("CROC_SECRET", "")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"mesh-transfer"}, "explicit self-hosted"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--max-peers", "6"}, "invalid mesh-transfer limits"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--duration", "0s"}, "invalid mesh-transfer limits"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--stop-seed-after", "1s"}, "requires --seed"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--listen", "file", "--seed"}, "sender cannot"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--inflight", "9"}, "invalid mesh chunk"},
+		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer"}, "upgraded m3 invitation"},
+	} {
+		e := newApp().RunContext(t.Context(), append([]string{"croc", "--no-update-check"}, tc.args...))
+		if e == nil || !strings.Contains(e.Error(), tc.want) {
+			t.Fatalf("%v: %v", tc.args, e)
+		}
+	}
+}
+func TestMeshTransferInvitationCannotUseLegacyReceive(t *testing.T) {
+	t.Setenv("LOGGER", "")
+	t.Setenv("CROC_SECRET", "m3-"+strings.Repeat("a", 64))
+	e := newApp().RunContext(t.Context(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
+	if e == nil || !strings.Contains(e.Error(), "requires mesh-transfer") {
+		t.Fatal(e)
+	}
+}

@@ -1,0 +1,144 @@
+{
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mesh": {
+    "seed_enabled": true,
+    "file_bytes": 3276787,
+    "chunks": 100,
+    "sha256": "0cfd3a03ef08d7432195f90d3a07db81ab7a219e6de8a346149c4bd44e9c757f",
+    "A": {
+      "bytes_from_sender": 0,
+      "bytes_from_peers": 0,
+      "payload_bytes_sent": 3276787,
+      "data_payload_received": 0,
+      "verified_chunks": 100,
+      "Requests": 0,
+      "ACKs": 100,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 0,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "B": {
+      "bytes_from_sender": 3276787,
+      "bytes_from_peers": 0,
+      "payload_bytes_sent": 3276787,
+      "data_payload_received": 3276787,
+      "verified_chunks": 100,
+      "Requests": 100,
+      "ACKs": 100,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 2,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "C": {
+      "bytes_from_sender": 0,
+      "bytes_from_peers": 3276787,
+      "payload_bytes_sent": 0,
+      "data_payload_received": 3276787,
+      "verified_chunks": 100,
+      "Requests": 100,
+      "ACKs": 0,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 2,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "peer_bytes_received": 3276787,
+    "wall_seconds": 5.061079200007953
+  },
+  "baseline": {
+    "seed_enabled": false,
+    "file_bytes": 3276787,
+    "chunks": 100,
+    "sha256": "0cfd3a03ef08d7432195f90d3a07db81ab7a219e6de8a346149c4bd44e9c757f",
+    "A": {
+      "bytes_from_sender": 0,
+      "bytes_from_peers": 0,
+      "payload_bytes_sent": 6553574,
+      "data_payload_received": 0,
+      "verified_chunks": 100,
+      "Requests": 0,
+      "ACKs": 200,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 0,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "B": {
+      "bytes_from_sender": 3276787,
+      "bytes_from_peers": 0,
+      "payload_bytes_sent": 0,
+      "data_payload_received": 3276787,
+      "verified_chunks": 100,
+      "Requests": 100,
+      "ACKs": 0,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 2,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "C": {
+      "bytes_from_sender": 3276787,
+      "bytes_from_peers": 0,
+      "payload_bytes_sent": 0,
+      "data_payload_received": 3276787,
+      "verified_chunks": 100,
+      "Requests": 100,
+      "ACKs": 0,
+      "Cancels": 0,
+      "CorruptChunks": 0,
+      "LateData": 0,
+      "NotFound": 0,
+      "scheduler": {
+        "Outstanding": 0,
+        "PeakOutstanding": 2,
+        "Timeouts": 0,
+        "Reassignments": 0,
+        "Duplicates": 0
+      }
+    },
+    "peer_bytes_received": 0,
+    "wall_seconds": 6.727427000005264
+  },
+  "peer_bytes_received": 3276787,
+  "sender_bytes_saved": 3276787,
+  "byte_metric": "uncompressed file payload; excludes JSON/base64, AEAD and TCP overhead",
+  "conditions": "two receivers, B verified first then C joins; same fixture and private relay configuration",
+  "binary_sha256": "045b97fc0eb6e20a458d3d1d40dee879cd29f72c5d352efdd6a1eb6689977548"
+}

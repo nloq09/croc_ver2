@@ -61,11 +61,12 @@ func (c Config) defaults() (Config, error) {
 type Options struct {
 	Relay, Password, Invitation string
 	Config                      Config
+	Chunks                      ChunkHandler
 }
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
 func parentID(code string) (string, error) {
-	if !strings.HasPrefix(code, "m2-") || !hexID(strings.TrimPrefix(code, "m2-"), 32) {
+	if !(strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-")) || !hexID(code[3:], 32) {
 		return "", ErrAuth
 	}
 	return digest([]byte("croc/mesh-control-parent/v1/" + code)), nil
@@ -85,23 +86,25 @@ type Peer struct {
 	Expires int64  `json:"expires"`
 }
 type Grant struct {
-	Version   int          `json:"version"`
-	Swarm     mesh.SwarmID `json:"swarm_id"`
-	Digest    string       `json:"manifest_digest"`
-	Peer      Peer         `json:"peer"`
-	Token     string       `json:"token"`
-	Channel   string       `json:"channel"`
-	Expires   int64        `json:"expires"`
-	Signature []byte       `json:"signature,omitempty"`
+	Version    int          `json:"version"`
+	Swarm      mesh.SwarmID `json:"swarm_id"`
+	Digest     string       `json:"manifest_digest"`
+	Peer       Peer         `json:"peer"`
+	Token      string       `json:"token"`
+	Channel    string       `json:"channel"`
+	Expires    int64        `json:"expires"`
+	Signature  []byte       `json:"signature,omitempty"`
+	Capability string       `json:"capability,omitempty"`
 }
 type Ticket struct {
-	Version int          `json:"version"`
-	Swarm   mesh.SwarmID `json:"swarm_id"`
-	Digest  string       `json:"manifest_digest"`
-	Session string       `json:"session_id"`
-	A       Peer         `json:"a"`
-	B       Peer         `json:"b"`
-	Expires int64        `json:"expires"`
+	Version    int          `json:"version"`
+	Swarm      mesh.SwarmID `json:"swarm_id"`
+	Digest     string       `json:"manifest_digest"`
+	Session    string       `json:"session_id"`
+	A          Peer         `json:"a"`
+	B          Peer         `json:"b"`
+	Expires    int64        `json:"expires"`
+	Capability string       `json:"capability,omitempty"`
 }
 type Offer struct {
 	Ticket    Ticket `json:"ticket"`
@@ -124,19 +127,21 @@ func ticketBytes(t Ticket) []byte {
 }
 
 type Control struct {
-	Kind      string       `json:"kind"`
-	Version   int          `json:"version"`
-	Swarm     mesh.SwarmID `json:"swarm_id"`
-	PeerID    string       `json:"peer_id"`
-	Expires   int64        `json:"expires"`
-	Digest    string       `json:"manifest_digest,omitempty"`
-	PublicKey []byte       `json:"public_key,omitempty"`
-	Grant     *Grant       `json:"grant,omitempty"`
-	Offer     *Offer       `json:"offer,omitempty"`
-	Member    *Peer        `json:"member,omitempty"`
-	Peers     []Peer       `json:"peers,omitempty"`
-	LinkID    string       `json:"link_id,omitempty"`
-	Seed      bool         `json:"seed,omitempty"`
+	Kind       string          `json:"kind"`
+	Version    int             `json:"version"`
+	Swarm      mesh.SwarmID    `json:"swarm_id"`
+	PeerID     string          `json:"peer_id"`
+	Expires    int64           `json:"expires"`
+	Digest     string          `json:"manifest_digest,omitempty"`
+	PublicKey  []byte          `json:"public_key,omitempty"`
+	Grant      *Grant          `json:"grant,omitempty"`
+	Offer      *Offer          `json:"offer,omitempty"`
+	Member     *Peer           `json:"member,omitempty"`
+	Peers      []Peer          `json:"peers,omitempty"`
+	LinkID     string          `json:"link_id,omitempty"`
+	Seed       bool            `json:"seed,omitempty"`
+	Capability string          `json:"capability,omitempty"`
+	Payload    json.RawMessage `json:"payload,omitempty"`
 }
 
 type controlPeer struct {
@@ -177,6 +182,16 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	cfg, e := o.Config.defaults()
 	if e != nil || trusted == nil || o.Relay == "" {
 		return nil, ErrProtocol
+	}
+	if strings.HasPrefix(o.Invitation, "m3-") != (o.Chunks != nil) {
+		return nil, ErrCapability
+	}
+	if o.Chunks != nil {
+		swarm, hash := o.Chunks.Identity()
+		m := trusted.Snapshot()
+		if swarm != m.Swarm || hash != m.Digest {
+			return nil, ErrAuth
+		}
 	}
 	id, e := parentID(o.Invitation)
 	if e != nil {
@@ -319,6 +334,7 @@ func (a *Coordinator) issue(channel string, seed bool) (Grant, error) {
 	}
 	now := a.now()
 	g := Grant{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Peer: Peer{id, seed, now.Add(a.config.LeaseTTL).UnixMilli()}, Token: token, Channel: channel, Expires: now.Add(a.config.HandshakeTimeout).UnixMilli()}
+	g.Capability = chunkCapability(a.options.Chunks)
 	g.Signature = ed25519.Sign(a.private, grantBytes(g))
 	a.pending[token] = g
 	return g, nil
@@ -397,7 +413,7 @@ func (a *Coordinator) planLocked() {
 			if expires <= a.now().UnixMilli() {
 				continue
 			}
-			t := Ticket{Version, a.swarm, a.manifestDigest, id, p, q, expires}
+			t := Ticket{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Session: id, A: p, B: q, Expires: expires, Capability: chunkCapability(a.options.Chunks)}
 			offer := Offer{t, ed25519.Sign(a.private, ticketBytes(t)), secret}
 			a.pairs[key] = pairRecord{offer}
 			// Independently owned copies avoid mutable aliases across channel writers.
@@ -442,6 +458,10 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 	if s.Receive(&hello, time.Now().Add(a.config.HandshakeTimeout)) != nil || hello.Kind != "HELLO" || hello.Version != Version || hello.Swarm != "" || hello.PeerID != "" || hello.Expires <= time.Now().UnixMilli() {
 		return
 	}
+	if hello.Capability != chunkCapability(a.options.Chunks) {
+		_ = s.Send(Control{Kind: "ERROR", Version: Version, Capability: chunkCapability(a.options.Chunks)})
+		return
+	}
 	g, e := a.issue(s.ChannelID(), hello.Seed)
 	if e != nil {
 		_ = s.Send(Control{Kind: "ERROR", Version: Version})
@@ -467,17 +487,31 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 	if s.Send(Control{Kind: "HELLO", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Member: &p.peer}) != nil {
 		return
 	}
+	if a.options.Chunks != nil {
+		if e = a.options.Chunks.Bootstrap(ctx, s, true, a.swarm, a.manifestDigest); e != nil {
+			return
+		}
+		s.enableChunkPackets()
+	}
 	// Pending-handshake quota is released before the long-lived control session.
 	releasePending()
 	a.mu.Lock()
 	a.planLocked()
 	a.mu.Unlock()
 	writerDone := make(chan struct{})
+	dataIn := make(chan json.RawMessage, 8)
+	dataOut := make(chan chunkOutbound, 4)
 	go func() {
 		defer close(writerDone)
 		defer cancel()
 		for {
 			select {
+			case item := <-dataOut:
+				err := s.Send(Control{Kind: "CHUNK", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Capability: ChunkFeature, Payload: item.body})
+				item.done <- err
+				if err != nil {
+					return
+				}
 			case m := <-p.queue:
 				if s.Send(m) != nil {
 					return
@@ -488,10 +522,35 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		}
 	}()
 	defer func() { cancel(); <-writerDone }()
+	if a.options.Chunks != nil {
+		dataDone := make(chan struct{})
+		a.mu.Lock()
+		remote := p.peer
+		a.mu.Unlock()
+		go func() {
+			defer close(dataDone)
+			defer cancel()
+			_ = a.options.Chunks.Run(ctx, ChunkLink{Remote: remote, Send: func(b json.RawMessage) error { return sendChunk(ctx, dataOut, b) }, Receive: dataIn, CanSeed: func() bool { return ctx.Err() == nil }})
+		}()
+		defer func() { cancel(); <-dataDone }()
+	}
 	limit := rate.NewLimiter(10, 10)
+	dataLimit := rate.NewLimiter(1024, 32)
 	for {
 		var m Control
-		if s.Receive(&m, time.Now().Add(a.config.IdleTimeout)) != nil || !limit.Allow() || m.Version != Version || m.Swarm != a.swarm || m.PeerID != p.peer.ID || m.Expires <= a.now().UnixMilli() || m.Expires > p.peer.Expires {
+		if s.Receive(&m, time.Now().Add(a.config.IdleTimeout)) != nil || m.Version != Version || m.Swarm != a.swarm || m.PeerID != p.peer.ID || m.Expires <= a.now().UnixMilli() || m.Expires > p.peer.Expires {
+			return
+		}
+		if m.Kind == "CHUNK" {
+			if a.options.Chunks == nil || m.Capability != ChunkFeature || !dataLimit.Allow() || dispatchChunk(ctx, dataIn, m.Payload) != nil {
+				return
+			}
+			a.mu.Lock()
+			p.lastSeen = a.now()
+			a.mu.Unlock()
+			continue
+		}
+		if !limit.Allow() {
 			return
 		}
 		a.mu.Lock()

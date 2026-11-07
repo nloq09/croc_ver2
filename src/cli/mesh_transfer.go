@@ -1,0 +1,202 @@
+package cli
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/schollz/croc/v11/internal/cli"
+	"github.com/schollz/croc/v11/src/mesh"
+	"github.com/schollz/croc/v11/src/meshcontrol"
+	"github.com/schollz/croc/v11/src/meshexchange"
+)
+
+func meshTransferCommand() *cli.Command {
+	return &cli.Command{Name: "mesh-transfer", Usage: "experimental verified single-file peer chunk exchange over a private relay", Flags: []cli.Flag{
+		&cli.StringFlag{Name: "listen", Usage: "sender: share one regular file (at most32MiB)"},
+		&cli.StringFlag{Name: "out", Value: ".", Usage: "receiver destination directory; existing files are never replaced"},
+		&cli.BoolFlag{Name: "seed", Usage: "allow serving verified chunks while this process remains active"},
+		&cli.IntFlag{Name: "max-peers", Value: 5, Usage: "maximum receivers, 1..5"},
+		&cli.IntFlag{Name: "inflight", Value: 2, Usage: "outstanding chunk requests per peer, 1..4"},
+		&cli.DurationFlag{Name: "request-timeout", Value: 2 * time.Second, Usage: "chunk deadline before reassignment, 100ms..10s"},
+		&cli.DurationFlag{Name: "peer-grace", Value: 2 * time.Second, Usage: "initial peer-discovery window before requesting from sender, 0..10s"},
+		&cli.DurationFlag{Name: "duration", Value: 60 * time.Second, Usage: "session deadline, 1s..90s; seeded receivers remain until it ends"},
+		&cli.DurationFlag{Name: "stop-seed-after", Usage: "revoke seed permission while preserving this receiver's download"},
+	}, Action: runMeshTransfer}
+}
+
+func runMeshTransfer(c *cli.Context) error {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOGGER"))) {
+	case "", "info", "warn", "error":
+	default:
+		return errors.New("mesh-transfer disallows verbose LOGGER configuration")
+	}
+	if !c.IsSet("relay") {
+		return errors.New("mesh-transfer requires explicit self-hosted --relay")
+	}
+	if c.Bool("debug") || c.Bool("quiet") || c.Bool("local") || c.String("ip") != "" {
+		return errors.New("mesh-transfer requires relay-only mode without debug, quiet, local or ip")
+	}
+	setDebugLevel(c)
+	duration := c.Duration("duration")
+	seedStop := c.Duration("stop-seed-after")
+	maxPeers := c.Int("max-peers")
+	if duration < time.Second || duration > 90*time.Second || maxPeers < 1 || maxPeers > 5 || seedStop < 0 || seedStop >= duration || c.Args().Len() != 0 {
+		return errors.New("invalid mesh-transfer limits: duration 1s..90s, max-peers 1..5; invitation is environment-only")
+	}
+	if seedStop > 0 && !c.Bool("seed") {
+		return errors.New("stop-seed-after requires --seed")
+	}
+	if c.String("listen") != "" && (c.Bool("seed") || seedStop > 0) {
+		return errors.New("sender cannot use receiver seed options")
+	}
+	config := meshexchange.Config{Inflight: c.Int("inflight"), RequestTimeout: c.Duration("request-timeout"), PeerGrace: c.Duration("peer-grace"), Endgame: true}
+	if _, err := meshexchange.NewChunkScheduler(0, config.Inflight, config.RequestTimeout, config.PeerGrace, config.Endgame); err != nil {
+		return err
+	}
+	code := os.Getenv("CROC_SECRET")
+	var err error
+	if code == "" && c.String("listen") != "" {
+		code, err = meshcontrol.NewChunkInvitation()
+		if err != nil {
+			return err
+		}
+	}
+	if !strings.HasPrefix(code, "m3-") {
+		return errors.New("mesh-transfer requires an upgraded m3 invitation from CROC_SECRET")
+	}
+	ctx, cancel := context.WithTimeout(c.Context, duration)
+	defer cancel()
+	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}}
+	printStats := func(role string, e *meshexchange.Endpoint) {
+		wire, _ := json.Marshal(struct {
+			Role  string             `json:"role"`
+			Stats meshexchange.Stats `json:"stats"`
+		}{role, e.Snapshot()})
+		fmt.Fprintln(os.Stdout, "mesh_transfer", string(wire))
+	}
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	if c.String("listen") != "" {
+		swarm, err := mesh.NewSwarmID()
+		if err != nil {
+			return err
+		}
+		m, err := mesh.Build(ctx, swarm, []mesh.SourceFile{{Path: filepath.Base(c.String("listen")), SourcePath: c.String("listen")}}, nil)
+		if err != nil {
+			return errors.New("mesh source manifest rejected")
+		}
+		pub, key, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			return err
+		}
+		envelope, err := mesh.Sign(m, key)
+		clear(key)
+		if err != nil {
+			return err
+		}
+		trusted, err := mesh.Authenticate(envelope, pub)
+		if err != nil {
+			return err
+		}
+		endpoint, err := meshexchange.NewSource(ctx, envelope, c.String("listen"), config)
+		if err != nil {
+			return err
+		}
+		defer endpoint.Close()
+		options.Chunks = endpoint
+		authority, err := meshcontrol.Listen(ctx, options, trusted)
+		if err != nil {
+			return err
+		}
+		defer authority.Close()
+		fmt.Fprintln(os.Stdout, "Mesh transfer ready:", code)
+		for {
+			select {
+			case <-ticker.C:
+				printStats("sender", endpoint)
+			case <-ctx.Done():
+				printStats("sender", endpoint)
+				if c.Context.Err() != nil {
+					return c.Context.Err()
+				}
+				return nil
+			case <-authority.Done():
+				if ctx.Err() != nil {
+					return nil
+				}
+				return errors.New("mesh sender authority disconnected")
+			}
+		}
+	}
+	if err = os.MkdirAll(c.String("out"), 0700); err != nil {
+		return err
+	}
+	endpoint, err := meshexchange.NewReceiver(ctx, c.String("out"), config)
+	if err != nil {
+		return err
+	}
+	defer endpoint.Close()
+	options.Chunks = endpoint
+	node, err := meshcontrol.Join(ctx, options, c.Bool("seed"))
+	if err != nil {
+		return err
+	}
+	defer node.Leave()
+	fmt.Fprintln(os.Stdout, "Mesh transfer admitted; sender-authenticated manifest pinned")
+	done := endpoint.Done()
+	complete := false
+	var revoke <-chan time.Time
+	var revokeTimer *time.Timer
+	if seedStop > 0 {
+		revokeTimer = time.NewTimer(seedStop)
+		defer revokeTimer.Stop()
+		revoke = revokeTimer.C
+	}
+	for {
+		select {
+		case <-ticker.C:
+			printStats("receiver", endpoint)
+		case <-done:
+			if err = endpoint.Err(); err != nil {
+				return err
+			}
+			complete = true
+			done = nil
+			printStats("receiver", endpoint)
+			fmt.Fprintln(os.Stdout, "Mesh file verified and published (SHA256 matched)")
+			if !c.Bool("seed") {
+				return nil
+			}
+		case <-revoke:
+			revoke = nil
+			if err = node.RevokeSeed(); err != nil {
+				return err
+			}
+			fmt.Fprintln(os.Stdout, "Mesh seed permission revoked; download remains active")
+		case <-node.Done():
+			if complete {
+				return nil
+			}
+			if err = endpoint.Err(); err != nil {
+				return err
+			}
+			return errors.New("mesh membership disconnected before file verification")
+		case <-ctx.Done():
+			if c.Context.Err() != nil {
+				return c.Context.Err()
+			}
+			if !complete {
+				return errors.New("mesh transfer deadline before verification")
+			}
+			return nil
+		}
+	}
+}

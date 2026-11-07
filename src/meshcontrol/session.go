@@ -1,5 +1,6 @@
 // Package meshcontrol implements sender-authorized discovery and relay-only
-// pairwise control sessions. It accepts no file/chunk payloads.
+// pairwise control sessions. Chunk payloads require the explicit mesh-chunks-v1
+// handler capability; control-only mode retains its original bounded format.
 package meshcontrol
 
 import (
@@ -7,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,6 +32,7 @@ var ErrAuth = errors.New("mesh authentication rejected")
 var ErrProtocol = errors.New("invalid mesh control message")
 var ErrAdmission = errors.New("mesh admission rejected")
 var ErrCapacity = errors.New("mesh control capacity reached")
+var ErrCapability = errors.New("mesh-chunks-v1 requires upgraded mesh-transfer endpoints and an m3 invitation")
 
 func decode(b []byte, value any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
@@ -70,6 +73,8 @@ type Session struct {
 	tx, rx       []byte
 	binding      string
 	channelID    string
+	maxPlain     int // immutable after authenticated bootstrap, before workers start
+	chunkMode    bool
 	sendMu       sync.Mutex
 	txSeq, rxSeq uint64
 	stop         func() bool
@@ -256,10 +261,21 @@ func (s *Session) Send(value any) error {
 		return ErrProtocol
 	}
 	b, e := json.Marshal(packet{Version, s.binding, s.txSeq + 1, body})
-	if e != nil || len(b) > MaxControlBytes {
+	if e != nil || len(b) > s.payloadLimit() {
 		return ErrProtocol
 	}
-	cipher, e := crypt.Encrypt(b, s.tx)
+	var cipher []byte
+	if s.chunkMode {
+		aead, err := crypt.NewAESGCM(s.tx)
+		if err != nil {
+			return err
+		}
+		nonce := make([]byte, aead.NonceSize())
+		binary.BigEndian.PutUint64(nonce[len(nonce)-8:], s.txSeq+1)
+		cipher = aead.Seal(nonce, nonce, b, nil)
+	} else {
+		cipher, e = crypt.Encrypt(b, s.tx)
+	}
 	if e != nil {
 		return ErrProtocol
 	}
@@ -273,10 +289,18 @@ func (s *Session) Send(value any) error {
 	return nil
 }
 func (s *Session) Receive(value any, deadline time.Time) error {
-	b, e := s.c.ReceiveWithDeadlineLimit(deadline, MaxControlBytes+32)
+	b, e := s.c.ReceiveWithDeadlineLimit(deadline, s.payloadLimit()+32)
 	if e != nil {
 		s.Close()
 		return e
+	}
+	if s.chunkMode {
+		expected := make([]byte, 12)
+		binary.BigEndian.PutUint64(expected[4:], s.rxSeq+1)
+		if len(b) < 12 || !bytes.Equal(b[:12], expected) {
+			s.Close()
+			return ErrAuth
+		}
 	}
 	b, e = crypt.Decrypt(b, s.rx)
 	if e != nil {
@@ -284,7 +308,7 @@ func (s *Session) Receive(value any, deadline time.Time) error {
 		return ErrAuth
 	}
 	var p packet
-	if len(b) > MaxControlBytes || decode(b, &p) != nil || p.Version != Version || p.Binding != s.binding || p.Sequence != s.rxSeq+1 || p.Sequence > maxMessages || decode(p.Body, value) != nil {
+	if len(b) > s.payloadLimit() || decode(b, &p) != nil || p.Version != Version || p.Binding != s.binding || p.Sequence != s.rxSeq+1 || p.Sequence > maxMessages || decode(p.Body, value) != nil {
 		s.Close()
 		return ErrProtocol
 	}

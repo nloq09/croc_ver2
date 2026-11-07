@@ -292,7 +292,7 @@ func TestOfferSignatureIsolationExpiryAndBinding(t *testing.T) {
 	now := time.Now()
 	p := Peer{strings.Repeat("1", 32), false, now.Add(time.Minute).UnixMilli()}
 	q := Peer{strings.Repeat("2", 32), true, p.Expires}
-	ticket := Ticket{Version, a.swarm, a.manifestDigest, strings.Repeat("a", 64), p, q, now.Add(20 * time.Second).UnixMilli()}
+	ticket := Ticket{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Session: strings.Repeat("a", 64), A: p, B: q, Expires: now.Add(20 * time.Second).UnixMilli()}
 	offer := Offer{ticket, ed25519.Sign(a.private, ticketBytes(ticket)), make([]byte, 32)}
 	if e := verifyOffer(offer, a.public, a.swarm, a.manifestDigest, p, now); e != nil {
 		t.Fatal(e)

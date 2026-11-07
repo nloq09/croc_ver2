@@ -264,6 +264,15 @@ See the [operations, threat model and CLI](docs/mesh/README.md),
 `compose.mesh.yml` provides a hardened private relay; the separate isolated
 netem laboratory tests packet loss without changing public infrastructure.
 
+### Experimental automatic distribution
+
+`auto-transfer --listen dataset.bin --receivers 5` uses a separate `a1-`
+invitation, waits for the authenticated cohort and chooses native Multi-Receiver
+or mesh before the requested file. Eligible cohorts run bounded real-engine
+probes; small cohorts, missing seed consent or inconclusive results choose native.
+Receivers use `auto-transfer --out received --seed` to consent to peer upload.
+See [commands, decision policy and source fallback](docs/mesh/auto-transfer.md).
+
 ![Example](src/install/customization.gif)
 
 ## No-install

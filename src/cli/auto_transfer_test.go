@@ -1,0 +1,136 @@
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/schollz/croc/v11/src/autotransfer"
+	"github.com/schollz/croc/v11/src/codephrase"
+	"github.com/schollz/croc/v11/src/receivefs"
+)
+
+func TestAutoInvitationAndFlagGuards(t *testing.T) {
+	t.Setenv("LOGGER", "")
+	t.Setenv("CROC_SECRET", "a1-"+strings.Repeat("a", 64))
+	if _, e := codephrase.Parse(os.Getenv("CROC_SECRET")); e == nil {
+		t.Fatal("auto invitation entered native PAKE")
+	}
+	for _, args := range [][]string{{"--relay", "127.0.0.1:1"}, {"auto-transfer"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--receivers", "21"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--probe-large-bytes", "99999999"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--duration", "1s"}} {
+		if e := newApp().RunContext(t.Context(), append([]string{"croc", "--no-update-check"}, args...)); e == nil {
+			t.Fatal("invalid invocation succeeded", args)
+		}
+	}
+}
+func TestAutoAuthenticatedPlanBoundsAndReplay(t *testing.T) {
+	m := autotransfer.Message{Kind: "RUN", Round: 1, Mode: autotransfer.Native, Secret: "m1-" + strings.Repeat("a", 64), Name: "payload.bin", Bytes: 123, SHA256: strings.Repeat("a", 64), Receivers: 3}
+	if !autoRunValid(m, 1) || autoRunValid(m, 2) {
+		t.Fatal("round sequence binding")
+	}
+	for _, change := range []func(*autotransfer.Message){func(m *autotransfer.Message) { m.Name = "../escape" }, func(m *autotransfer.Message) { m.Name = ".croc-resume" }, func(m *autotransfer.Message) { m.SHA256 = "invalid" }, func(m *autotransfer.Message) { m.Bytes = 2<<30 + 1 }, func(m *autotransfer.Message) { m.Mode = autotransfer.Mesh }, func(m *autotransfer.Message) { m.Probe = true; m.Name = "probe.bin"; m.Bytes = 9 << 20 }} {
+		bad := m
+		change(&bad)
+		if autoRunValid(bad, 1) {
+			t.Fatal("invalid authenticated plan accepted", bad.Kind)
+		}
+	}
+}
+func TestAutoPublicationHashAndNoReplace(t *testing.T) {
+	directory := t.TempDir()
+	root, e := receivefs.OpenRoot(directory)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer root.Close()
+	source := filepath.Join(t.TempDir(), "source")
+	data := []byte{0, 1, 255, 2}
+	if e := os.WriteFile(source, data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	h := sha256.Sum256(data)
+	hash := hex.EncodeToString(h[:])
+	if e := autoPublish(t.Context(), root, source, "file.bin", strings.Repeat("0", 64)); e == nil {
+		t.Fatal("bad staging hash published")
+	}
+	if _, e := os.Stat(filepath.Join(directory, "file.bin")); !os.IsNotExist(e) {
+		t.Fatal("unverified destination exists")
+	}
+	if e := autoPublish(t.Context(), root, source, "file.bin", hash); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(directory, "file.bin"), []byte("keep"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := autoPublish(t.Context(), root, source, "file.bin", hash); e == nil {
+		t.Fatal("destination replaced")
+	}
+	if got, _ := os.ReadFile(filepath.Join(directory, "file.bin")); string(got) != "keep" {
+		t.Fatal("existing data damaged")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if e := autoPublish(ctx, root, source, "cancelled.bin", hash); e == nil {
+		t.Fatal("cancelled publication succeeded")
+	}
+	entries, _ := os.ReadDir(directory)
+	if len(entries) != 1 {
+		t.Fatal("staging leaked", entries)
+	}
+}
+func TestAutoPublicationUsesPinnedDestinationAfterRename(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not permit replacing an open directory in this fixture")
+	}
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "out")
+	moved := filepath.Join(parent, "moved")
+	outside := t.TempDir()
+	if e := os.Mkdir(directory, 0700); e != nil {
+		t.Fatal(e)
+	}
+	root, e := receivefs.OpenRoot(directory)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer root.Close()
+	if e = os.Rename(directory, moved); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Symlink(outside, directory); e != nil {
+		t.Fatal(e)
+	}
+	data := []byte("verified")
+	h := sha256.Sum256(data)
+	source := filepath.Join(t.TempDir(), "source")
+	if e = os.WriteFile(source, data, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = autoPublish(t.Context(), root, source, "file.bin", hex.EncodeToString(h[:])); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(filepath.Join(outside, "file.bin")); !os.IsNotExist(e) {
+		t.Fatal("file escaped initial receive root")
+	}
+	if _, e = os.Stat(filepath.Join(moved, "file.bin")); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestAutoHashRejectsSymlinkInputs(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "regular")
+	link := filepath.Join(dir, "link")
+	if e := os.WriteFile(file, []byte("data"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Symlink(file, link); e != nil {
+		t.Skip("symlink privilege unavailable")
+	}
+	if _, _, e := autoHash(t.Context(), link); e == nil {
+		t.Fatal("symlink input entered an engine-dependent transfer path")
+	}
+}

@@ -4,6 +4,10 @@ Mesh is opt-in. Native one-to-one, native multi and the original `send --mesh`
 manifest foundation keep their own modes. Upgrade sender, receivers and your
 private relay. No public relay is assumed to support mesh admission.
 
+For measured native/mesh selection before a file transfer, see
+[`auto-transfer`](auto-transfer.md). It uses a separate a1 invitation and keeps
+ordinary send/receive and explicit mesh commands unchanged.
+
 ## Commands and versions
 
 `mesh-control` uses `m2-` for discovery only. `mesh-transfer` with `m3-` supports

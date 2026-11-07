@@ -44,6 +44,9 @@ func relay(t *testing.T) (context.Context, string, context.CancelFunc) {
 	return ctx, l.Addr().String(), stop
 }
 func sourceFixture(t *testing.T, ctx context.Context, payload []byte) (*Endpoint, *mesh.TrustedManifest) {
+	return sourceFixtureConfig(t, ctx, payload, Config{})
+}
+func sourceFixtureConfig(t *testing.T, ctx context.Context, payload []byte, cfg Config) (*Endpoint, *mesh.TrustedManifest) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "payload.bin")
 	if e := os.WriteFile(file, payload, 0600); e != nil {
@@ -63,7 +66,7 @@ func sourceFixture(t *testing.T, ctx context.Context, payload []byte) (*Endpoint
 	if e != nil {
 		t.Fatal(e)
 	}
-	endpoint, e := NewSource(ctx, env, file, Config{})
+	endpoint, e := NewSource(ctx, env, file, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -88,6 +88,7 @@ func newApp() *cli.App {
    Join a shared terminal:
       CROC_SECRET=six-word-invitation croc ssh`
 	app.Commands = []*cli.Command{
+		autoTransferCommand(),
 		meshControlCommand(),
 		meshTransferCommand(),
 		{
@@ -853,6 +854,9 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
+	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
+		return errors.New("auto invitation requires auto-transfer; not file send")
+	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file send")
 	}
@@ -1253,6 +1257,9 @@ Run croc with no argument and paste the link at the prompt, or use:
 	}
 	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
 		return receiveStored(c, crocOptions.SharedSecret)
+	}
+	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
+		return errors.New("auto invitation requires auto-transfer; not file receive")
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
 		return errors.New("mesh control invitation requires mesh-control; not file receive")

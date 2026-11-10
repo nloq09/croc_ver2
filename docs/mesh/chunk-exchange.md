@@ -93,9 +93,23 @@ checkpoint is promised.
 ## Request scheduler, backpressure and lifecycle
 
 States are `missing -> requested -> received -> verified`. Each request has a
-unique counter, owner link, chunk and deadline. Peer-first selection offloads
-the sender when availability permits, then uses rarest availability, current
-load and cyclic chunk-order/peer tie breaks. An independent start derived from
+unique counter, owner link, chunk and deadline. Source selection compares the
+authenticated sender and peers using an EWMA of verified chunk response time,
+normalized to 32KiB. The most recent sample contributes 25%; samples include
+request queuing and transfer latency, so this is a local completion-time proxy,
+not a separate NIC bandwidth or network RTT measurement. Queue depth and
+consecutive failures increase the predicted cost. Only the winning verified
+response trains the estimate; corrupt, cancelled and late DATA earn no credit.
+
+New links get bounded real-chunk trials. An idle link can be tried again after
+2s without requests, allowing improved links to recover. These trials use
+requested file chunks and the existing per-link request window, with no new
+synthetic probe files. A slow link can stay idle if its estimated response is
+over 25% worse than waiting behind a faster source that also has that chunk.
+Unique availability, grace, cooldown and bans still apply. Among eligible
+chunks, trials precede rarity, estimated source cost and cyclic order; equal
+costs prefer peers to preserve sender offload. Both legacy and large schedulers
+use this policy. An independent start derived from
 the authenticated sender channel avoids making every standalone receiver begin
 at chunk zero. `auto-transfer` instead assigns evenly spaced cohort starts for
 both probes and the selected file. This is a soft ordering preference: it does
@@ -105,7 +119,8 @@ most 512 candidates per pick (except the bounded last-two-chunk endgame), but
 continue after admitted work instead of skipping a full window on each pick;
 empty windows advance so sparse availability is eventually found.
 The default initial peer-discovery
-grace in the CLI is2s; the sender is fallback after it. This is a bounded wait,
+grace in the CLI is2s; the sender participates in speed selection after it.
+Automatic transfers set this grace to zero. This is a bounded wait,
 not a guarantee that every workload saves sender bytes.
 
 Default per-peer window is2, configurable1–4. At most5 source/peer links exist
@@ -140,6 +155,11 @@ control-only message limits remain unchanged. File disk I/O is bounded in size;
 hardware/filesystem stalls are not claimed to be interruptible network deadlines.
 
 ## Metrics and scope
+
+Scheduler counters include `VerifiedSpeedSamples`, `SpeedProbes`,
+`SenderRequests` and `PeerRequests`. `SpeedProbes` counts initial/idle real-chunk
+trials; it does not represent extra synthetic files or preflight engine probes.
+No remote peer identities or per-channel timing material are emitted.
 
 `bytes_from_sender` and `bytes_from_peers` count only newly verified unique file
 payload. `data_payload_received` includes received DATA payload, including

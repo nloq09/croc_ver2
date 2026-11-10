@@ -69,6 +69,9 @@ func TestSchedulerSpreadPreservesRarityAndSlowPeerFallback(t *testing.T) {
 		s.Have("sender", bytes.Repeat([]byte{255}, len(bits)))
 		now := time.Now()
 		requests, err := s.Pick(now)
+		if len(requests) == 2 && requests[0].Peer == "sender" {
+			requests[0], requests[1] = requests[1], requests[0]
+		}
 		if err != nil || len(requests) != 2 || requests[0].Index != 0 || requests[0].Peer != "peer" || requests[1].Index != count-2 {
 			t.Fatal("spread overrode available peer/rare source chunk", requests, err)
 		}

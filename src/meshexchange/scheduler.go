@@ -25,6 +25,13 @@ type chunkState struct {
 	state    ChunkState
 	owners   map[uint64]Request
 	attempts int
+	response *responseSample
+}
+
+type responseSample struct {
+	request Request
+	at      time.Time
+	bytes   int
 }
 type peerAvailability struct {
 	have           []bool
@@ -33,11 +40,15 @@ type peerAvailability struct {
 	coolUntil      time.Time
 	expires        time.Time
 	failures       int
+	service        time.Duration // EWMA response time normalized to one full chunk
+	samples        int
+	lastPick       time.Time
 }
 type SchedulerStats struct {
 	Outstanding, PeakOutstanding, Timeouts, Reassignments, Duplicates, StaleAvailability, CircuitBreaks int
 	ResponseSamples                                                                                     int
 	ResponseMicros                                                                                      int64
+	VerifiedSpeedSamples, SpeedProbes, SenderRequests, PeerRequests                                     int
 }
 
 // ChunkScheduler is download request ownership, not another upload bandwidth
@@ -223,11 +234,7 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 	var result []Request
 	remaining := s.remaining
 	for {
-		bestIndex := -1
-		bestPeer := ""
-		bestRarity := 100
-		bestLoad := 100
-		bestOrigin := true
+		best := chunkChoice{index: -1}
 		for i := range s.chunks {
 			c := &s.chunks[i]
 			if c.state == Verified || c.state == Received {
@@ -258,32 +265,17 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 					rarity++
 				}
 			}
-			for id, p := range s.peers {
-				if p.banned || !now.Before(p.expires) || now.Before(p.coolUntil) || !p.have[i] || p.inflight >= s.window || p.origin && now.Sub(s.started) < s.grace {
-					continue
-				}
-				owned := false
-				for _, r := range c.owners {
-					owned = owned || r.Peer == id
-				}
-				if owned {
-					continue
-				}
-				if bestIndex < 0 || bestOrigin && !p.origin || p.origin == bestOrigin && (rarity < bestRarity || rarity == bestRarity && (p.inflight < bestLoad || p.inflight == bestLoad && (s.rank(i) < s.rank(bestIndex) || i == bestIndex && id < bestPeer))) {
-					bestIndex = i
-					bestPeer = id
-					bestRarity = rarity
-					bestLoad = p.inflight
-					bestOrigin = p.origin
-				}
+			choice := chunkChoice{index: i, rarity: rarity, source: s.chooseSource(i, now)}
+			if choice.source.id != "" && s.betterChunk(choice, best) {
+				best = choice
 			}
 		}
-		if bestIndex < 0 {
+		if best.index < 0 {
 			break
 		}
-		c := &s.chunks[bestIndex]
+		c := &s.chunks[best.index]
 		s.next++
-		r := Request{s.next, bestIndex, bestPeer, now.Add(s.timeout)}
+		r := Request{s.next, best.index, best.source.id, now.Add(s.timeout)}
 		if c.owners == nil {
 			c.owners = map[uint64]Request{}
 		}
@@ -291,10 +283,10 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 			s.stats.Duplicates++
 		}
 		c.owners[r.ID] = r
-		s.active[bestIndex] = true
+		s.active[best.index] = true
 		c.state = Requested
 		c.attempts++
-		s.peers[bestPeer].inflight++
+		s.recordPick(best.source, now)
 		s.stats.Outstanding++
 		s.stats.PeakOutstanding = max(s.stats.PeakOutstanding, s.stats.Outstanding)
 		result = append(result, r)
@@ -302,6 +294,10 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 	return result, nil
 }
 func (s *ChunkScheduler) Begin(id string, request uint64, index int) bool {
+	return s.beginData(id, request, index, 32*1024, time.Now())
+}
+
+func (s *ChunkScheduler) beginData(id string, request uint64, index, bytes int, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if index < 0 || index >= len(s.chunks) {
@@ -313,6 +309,7 @@ func (s *ChunkScheduler) Begin(id string, request uint64, index int) bool {
 		return false
 	}
 	c.state = Received
+	c.response = &responseSample{r, now, bytes}
 	s.stats.ResponseSamples++
 	s.stats.ResponseMicros += max(int64(0), time.Since(r.Deadline.Add(-s.timeout)).Microseconds())
 	return true
@@ -324,6 +321,10 @@ func (s *ChunkScheduler) Finish(index int, valid bool) []Request {
 	if c.state == Verified {
 		return nil
 	}
+	if valid && c.response != nil {
+		s.recordVerified(c, *c.response)
+	}
+	c.response = nil
 	delete(s.active, index)
 	var cancelled []Request
 	for _, r := range c.owners {
@@ -331,10 +332,6 @@ func (s *ChunkScheduler) Finish(index int, valid bool) []Request {
 		s.retire(r)
 		if p := s.peers[r.Peer]; p != nil {
 			p.inflight--
-			if valid {
-				p.failures = 0
-				p.coolUntil = time.Time{}
-			}
 		}
 		s.stats.Outstanding--
 	}

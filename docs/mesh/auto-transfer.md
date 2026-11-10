@@ -66,7 +66,7 @@ endpoint needs this command; the new client reserves a1 from legacy routing.
   `floor(receiver_index * chunk_count / receiver_count)`, carried inside its
   authenticated RUN plan. For 64 chunks and four receivers, starts are 0/16/32/48.
   This applies to both probes and the selected mesh file. Chunk order is a soft
-  preference after peer availability, rarity and load; it is not exclusive
+  preference after availability, rarity and estimated source cost; it is not exclusive
   ownership. All receivers can wrap around and request any missing chunk from
   the sender, including after peer timeout, departure or resume. Very small
   files or unequal receiver speeds can still cause overlapping source requests.
@@ -102,7 +102,15 @@ and cleanup. These scopes must not be treated as whole-command wall time.
 
 ## Source fallback inside a selected mesh session
 
-The existing m4 scheduler retains the authenticated source channel. Peer requests
+The m4 scheduler retains the authenticated source channel and now compares it
+with peers using verified chunk response times, queue depth and failures. It
+uses an EWMA (25% newest sample), periodically retries idle sources after 2s,
+and can choose the sender even while a peer advertises the same chunk. It can
+also leave a slow source idle when waiting for a faster source is estimated to
+finish sooner. Equal costs prefer peers, but peer identity has no absolute
+priority. Learning uses actual requested chunks, adding no separate source-speed
+probe files. Existing preflight native/mesh probes remain unchanged.
+Peer requests
 that miss the local `--request-timeout` (default2s,100ms..10s) are canceled,
 retired and reassigned; the peer enters cooldown. When a usable peer cannot
 serve a needed chunk, the receiver requests it from the sender. No native/m4
@@ -200,3 +208,19 @@ fallback for both legacy and large schedulers.
 The full `meshexchange` and `meshcontrol` race suites pass on Windows, along with
 targeted automatic-transfer races, `go vet` and a clean `go fix -diff ./...`.
 The cold-cohort process/session regression also passes three consecutive race runs.
+
+With speed-based source selection, all three Windows automatic CLI cases still
+pass with final hashes at all nine destinations. The constrained case selects
+mesh, with an actual 17.89s file round and 14.40s preflight probes in this run;
+source payload is 2,359,296 bytes and peer payload 6,160,384 bytes. These local
+functional measurements do not establish a speed improvement over the prior
+chunk-spreading run. Raw events: [speed-selection Windows cases](benchmarks/auto-speed-selection-windows.json).
+
+`TestMeshSpeedSelectsFasterRealSource` isolates speed from availability using one
+already-verified test seeder, two authorized sources and controlled DATA delays.
+Three consecutive race runs verify SHA256 and 64 trusted timing samples per
+case: the faster source supplies 2,031,616 of 2,097,152 bytes, whether that source
+is the sender or the peer. Production cold starts remain covered separately.
+Deterministic legacy/large tests also cover queue-aware waiting, idle rechecks,
+changing source speeds, and no timing credit for corrupt/late/endgame-loser DATA.
+The full mesh exchange/control race suites and static checks pass locally.

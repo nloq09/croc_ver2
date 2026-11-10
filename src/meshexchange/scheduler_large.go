@@ -9,11 +9,7 @@ import (
 // permit. Rarest-first applies inside this rotating window; a scan wraps even
 // when the available chunks are sparse. No payload cache is retained.
 func (s *ChunkScheduler) pickLarge(now time.Time) ([]Request, error) {
-	type candidate struct {
-		index, rarity int
-		peer          bool
-	}
-	pool := make([]candidate, 0, 512)
+	pool := make([]chunkChoice, 0, 512)
 	remaining := s.remaining
 	limit := min(len(s.chunks), 512)
 	if remaining <= 2 {
@@ -43,56 +39,29 @@ func (s *ChunkScheduler) pickLarge(now time.Time) ([]Request, error) {
 			}
 			return nil, ErrExhausted
 		}
-		item := candidate{index: i}
+		item := chunkChoice{index: i, source: s.chooseSource(i, now)}
 		for _, p := range s.peers {
 			if !p.banned && now.Before(p.expires) && p.have[i] {
 				item.rarity++
-				item.peer = item.peer || !p.origin
 			}
 		}
-		if item.rarity > 0 {
+		if item.source.id != "" {
 			pool = append(pool, item)
 		}
 	}
 	s.cursor = (s.cursor + limit) % max(1, len(s.chunks))
 	sort.Slice(pool, func(i, j int) bool {
-		a, b := pool[i], pool[j]
-		if a.peer != b.peer {
-			return a.peer
-		}
-		if a.rarity != b.rarity {
-			return a.rarity < b.rarity
-		}
-		return s.rank(a.index) < s.rank(b.index)
+		return s.betterChunk(pool[i], pool[j])
 	})
 	var result []Request
 	for _, item := range pool {
 		c := &s.chunks[item.index]
-		id := ""
-		best := int64(1 << 62)
-		origin := true
-		for key, p := range s.peers {
-			if p.banned || !now.Before(p.expires) || now.Before(p.coolUntil) || !p.have[item.index] || p.inflight >= s.window || p.origin && now.Sub(s.started) < s.grace {
-				continue
-			}
-			owned := false
-			for _, r := range c.owners {
-				owned = owned || r.Peer == key
-			}
-			if owned {
-				continue
-			}
-			// Consecutive failures penalize weak peers independently of rarity.
-			score := int64(p.inflight*10 + p.failures*20)
-			if id == "" || origin && !p.origin || origin == p.origin && (score < best || score == best && key < id) {
-				id, best, origin = key, score, p.origin
-			}
-		}
-		if id == "" {
+		choice := s.chooseSource(item.index, now)
+		if choice.id == "" {
 			continue
 		}
 		s.next++
-		r := Request{s.next, item.index, id, now.Add(s.timeout)}
+		r := Request{s.next, item.index, choice.id, now.Add(s.timeout)}
 		if c.owners == nil {
 			c.owners = map[uint64]Request{}
 		}
@@ -103,7 +72,7 @@ func (s *ChunkScheduler) pickLarge(now time.Time) ([]Request, error) {
 		s.active[item.index] = true
 		c.state = Requested
 		c.attempts++
-		s.peers[id].inflight++
+		s.recordPick(choice, now)
 		s.stats.Outstanding++
 		s.stats.PeakOutstanding = max(s.stats.PeakOutstanding, s.stats.Outstanding)
 		result = append(result, r)

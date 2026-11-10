@@ -695,7 +695,7 @@ func (e *Endpoint) handle(l *endpointLink, m Frame) error {
 		e.mu.Lock()
 		e.stats.DataPayloadReceived += int64(len(m.Data))
 		e.mu.Unlock()
-		if !e.scheduler.Begin(l.id, m.Request, m.Index) {
+		if !e.scheduler.beginData(l.id, m.Request, m.Index, len(m.Data), time.Now()) {
 			if !e.scheduler.Known(l.id, m.Request, m.Index) {
 				return ErrProtocol
 			}

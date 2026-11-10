@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"runtime"
@@ -20,6 +22,9 @@ type Config struct {
 	Endgame                   bool
 	Scalable                  bool
 	SeedConcurrency           int
+	// ChunkStart is an optional cohort-assigned cyclic download offset.
+	// Nil derives an independent order from the authenticated source channel.
+	ChunkStart *int
 	// ResumeSecret is opt-in high-entropy invitation material, never persisted.
 	ResumeSecret string
 	// Upload reuses an external shared budget. finish must run after actual Send.
@@ -140,6 +145,13 @@ func NewSource(ctx context.Context, envelope mesh.Envelope, file string, c Confi
 }
 func NewReceiver(ctx context.Context, destination string, c Config) (*Endpoint, error) {
 	c = c.defaults()
+	if c.ChunkStart != nil && (*c.ChunkStart < 0 || *c.ChunkStart >= MaxChunks) {
+		return nil, ErrProtocol
+	}
+	if c.ChunkStart != nil {
+		start := *c.ChunkStart
+		c.ChunkStart = &start // caller cannot change the live scheduling policy
+	}
 	if c.SeedConcurrency < 1 || c.SeedConcurrency > 4 {
 		return nil, ErrProtocol
 	}
@@ -282,6 +294,15 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 	}
 	scheduler, err := NewChunkScheduler(store.entry.ChunkCount, e.config.Inflight, e.config.RequestTimeout, e.config.PeerGrace, e.config.Endgame)
 	if err != nil {
+		store.Close()
+		return err
+	}
+	order := sha256.Sum256([]byte("croc/mesh/chunk-order/v1/" + s.ChannelID()))
+	start := int(binary.BigEndian.Uint64(order[:8]) % uint64(max(1, store.entry.ChunkCount)))
+	if e.config.ChunkStart != nil {
+		start = *e.config.ChunkStart
+	}
+	if err = scheduler.setStart(start); err != nil {
 		store.Close()
 		return err
 	}

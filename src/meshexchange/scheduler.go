@@ -56,8 +56,25 @@ type ChunkScheduler struct {
 	retiredOrder   []uint64
 	blocked        map[string]bool
 	cursor         int
+	start          int
 	remaining      int
 	active         map[int]bool
+}
+
+// setStart changes only tie-breaking, never chunk ownership or availability.
+// A receiver can still fetch every chunk if its peers are absent or slow.
+func (s *ChunkScheduler) setStart(start int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if start < 0 || start >= max(1, len(s.chunks)) || s.next != 0 {
+		return ErrProtocol
+	}
+	s.start, s.cursor = start, start
+	return nil
+}
+
+func (s *ChunkScheduler) rank(index int) int {
+	return (index - s.start + len(s.chunks)) % len(s.chunks)
 }
 
 func NewChunkScheduler(count, window int, timeout, grace time.Duration, endgame bool) (*ChunkScheduler, error) {
@@ -252,7 +269,7 @@ func (s *ChunkScheduler) Pick(now time.Time) ([]Request, error) {
 				if owned {
 					continue
 				}
-				if bestIndex < 0 || bestOrigin && !p.origin || p.origin == bestOrigin && (rarity < bestRarity || rarity == bestRarity && (p.inflight < bestLoad || p.inflight == bestLoad && (i < bestIndex || i == bestIndex && id < bestPeer))) {
+				if bestIndex < 0 || bestOrigin && !p.origin || p.origin == bestOrigin && (rarity < bestRarity || rarity == bestRarity && (p.inflight < bestLoad || p.inflight == bestLoad && (s.rank(i) < s.rank(bestIndex) || i == bestIndex && id < bestPeer))) {
 					bestIndex = i
 					bestPeer = id
 					bestRarity = rarity

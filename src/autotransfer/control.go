@@ -23,20 +23,21 @@ var ErrProtocol = errors.New("auto-transfer authenticated preflight rejected")
 // Message stays inside an existing PAKE-confirmed, replay-protected Session.
 // Secrets are fresh per trial and must never be emitted in aggregate status.
 type Message struct {
-	Version   int    `json:"version"`
-	Kind      string `json:"kind"`
-	Round     int    `json:"round,omitempty"`
-	Seed      bool   `json:"seed,omitempty"`
-	Mode      string `json:"mode,omitempty"`
-	Secret    string `json:"secret,omitempty"`
-	Receivers int    `json:"receivers,omitempty"`
-	Probe     bool   `json:"probe,omitempty"`
-	Name      string `json:"name,omitempty"`
-	Bytes     int64  `json:"bytes,omitempty"`
-	SHA256    string `json:"sha256,omitempty"`
-	Success   bool   `json:"success,omitempty"`
-	PeerBytes int64  `json:"peer_payload_bytes,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	Version    int    `json:"version"`
+	Kind       string `json:"kind"`
+	Round      int    `json:"round,omitempty"`
+	Seed       bool   `json:"seed,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	Secret     string `json:"secret,omitempty"`
+	Receivers  int    `json:"receivers,omitempty"`
+	ChunkStart int    `json:"chunk_start,omitempty"`
+	Probe      bool   `json:"probe,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Bytes      int64  `json:"bytes,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
+	Success    bool   `json:"success,omitempty"`
+	PeerBytes  int64  `json:"peer_payload_bytes,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 func NewInvitation() (string, error) {

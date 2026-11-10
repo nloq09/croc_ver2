@@ -34,6 +34,7 @@ func meshTransferCommand() *cli.Command {
 		&cli.StringFlag{Name: "max-upload-rate", Value: "1MiB/s", Usage: "aggregate seed payload ceiling shared by all links; 0 unlimited"},
 		&cli.StringFlag{Name: "per-link-upload-rate", Value: "0", Usage: "optional payload ceiling per mesh link; uses native multi scheduler"},
 		&cli.IntFlag{Name: "inflight", Value: 2, Usage: "outstanding chunk requests per peer, 1..4"},
+		&cli.IntFlag{Name: "chunk-start", Hidden: true, Usage: "internal cohort-assigned download offset"},
 		&cli.DurationFlag{Name: "request-timeout", Value: 2 * time.Second, Usage: "chunk deadline before reassignment, 100ms..10s"},
 		&cli.DurationFlag{Name: "peer-grace", Value: 2 * time.Second, Usage: "initial peer-discovery window before requesting from sender, 0..10s"},
 		&cli.DurationFlag{Name: "duration", Value: 60 * time.Second, Usage: "session deadline: 1s..90s legacy, up to 30m scalable; seeded receivers stay online"},
@@ -75,6 +76,13 @@ func runMeshTransfer(c *cli.Context) error {
 		return errors.New("sender cannot use receiver seed options")
 	}
 	config := meshexchange.Config{Scalable: scalable, SeedConcurrency: c.Int("seed-concurrency"), Inflight: c.Int("inflight"), RequestTimeout: c.Duration("request-timeout"), PeerGrace: c.Duration("peer-grace"), Endgame: true}
+	if c.IsSet("chunk-start") {
+		start := c.Int("chunk-start")
+		if c.String("listen") != "" || start < 0 || start >= meshexchange.MaxChunks {
+			return errors.New("invalid receiver chunk start")
+		}
+		config.ChunkStart = &start
+	}
 	if _, err := meshexchange.NewChunkScheduler(0, config.Inflight, config.RequestTimeout, config.PeerGrace, config.Endgame); err != nil {
 		return err
 	}

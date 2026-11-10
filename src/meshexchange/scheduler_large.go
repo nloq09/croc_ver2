@@ -63,7 +63,7 @@ func (s *ChunkScheduler) pickLarge(now time.Time) ([]Request, error) {
 		if a.rarity != b.rarity {
 			return a.rarity < b.rarity
 		}
-		return a.index < b.index
+		return s.rank(a.index) < s.rank(b.index)
 	})
 	var result []Request
 	for _, item := range pool {
@@ -107,6 +107,11 @@ func (s *ChunkScheduler) pickLarge(now time.Time) ([]Request, error) {
 		s.stats.Outstanding++
 		s.stats.PeakOutstanding = max(s.stats.PeakOutstanding, s.stats.Outstanding)
 		result = append(result, r)
+	}
+	if len(result) > 0 {
+		// Continue after admitted work instead of skipping 512 positions per
+		// tick. Empty/sparse windows still advance by the full scan above.
+		s.cursor = (result[len(result)-1].Index + 1) % len(s.chunks)
 	}
 	return result, nil
 }

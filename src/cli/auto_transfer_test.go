@@ -15,6 +15,7 @@ import (
 	"github.com/schollz/croc/v11/src/autotransfer"
 	"github.com/schollz/croc/v11/src/codephrase"
 	"github.com/schollz/croc/v11/src/comm"
+	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/pakekey"
 	"github.com/schollz/croc/v11/src/receivefs"
@@ -68,6 +69,14 @@ func TestAutoStartsEntireCohortBeforeWaitingForCompletion(t *testing.T) {
 						errors <- e
 						return
 					}
+					wantStart := 0
+					if mode == autotransfer.Mesh {
+						wantStart = i * 16
+					}
+					if m.Kind != "RUN" || m.ChunkStart != wantStart {
+						errors <- autotransfer.ErrProtocol
+						return
+					}
 					if e = p.Send(autotransfer.Message{Kind: "STARTED", Round: m.Round, Success: true}); e != nil {
 						errors <- e
 						return
@@ -84,7 +93,7 @@ func TestAutoStartsEntireCohortBeforeWaitingForCompletion(t *testing.T) {
 					errors <- p.Send(autotransfer.Message{Kind: "DONE", Round: m.Round, Success: true})
 				}()
 			}
-			if e := autoRunPeers(ctx, peers, autotransfer.Message{Kind: "RUN", Round: 1, Mode: mode}); e != nil {
+			if e := autoRunPeers(ctx, peers, autotransfer.Message{Kind: "RUN", Round: 1, Mode: mode, Bytes: 32 * mesh.ChunkSize}); e != nil {
 				t.Fatal("receiver startup waited for a completed file", e)
 			}
 			for range 2 {
@@ -119,6 +128,23 @@ func TestAutoAuthenticatedPlanBoundsAndReplay(t *testing.T) {
 		if autoRunValid(bad, 1) {
 			t.Fatal("invalid authenticated plan accepted", bad.Kind)
 		}
+	}
+}
+
+func TestAutoChunkStartPlanBounds(t *testing.T) {
+	m := autotransfer.Message{Kind: "RUN", Round: 1, Mode: autotransfer.Mesh, Secret: "m4-" + strings.Repeat("a", 64), Name: "payload.bin", Bytes: 32*mesh.ChunkSize - 1, SHA256: strings.Repeat("a", 64), Receivers: 4, ChunkStart: 31}
+	if !autoRunValid(m, 1) {
+		t.Fatal("last partial chunk is a valid start")
+	}
+	for _, start := range []int{-1, 32, 65536} {
+		m.ChunkStart = start
+		if autoRunValid(m, 1) {
+			t.Fatal("out-of-manifest start accepted", start)
+		}
+	}
+	m.Mode, m.Secret, m.ChunkStart = autotransfer.Native, "m1-"+strings.Repeat("a", 64), 1
+	if autoRunValid(m, 1) {
+		t.Fatal("mesh ordering leaked into native plan")
 	}
 }
 func TestAutoPublicationHashAndNoReplace(t *testing.T) {

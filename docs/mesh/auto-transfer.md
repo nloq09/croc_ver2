@@ -2,8 +2,9 @@
 
 `auto-transfer` selects one engine **before sending the requested file**. It uses
 the actual authenticated receiver cohort, seed consent, configured aggregate
-sender upload ceiling and bounded real-engine probes. Existing `send`, native
-`--transport auto` (Tailcat route choice), m3 and m4 commands keep their behavior.
+sender upload ceiling and bounded real-engine probes. Existing `send` and native
+`--transport auto` (Tailcat route choice) keep their behavior. The mesh scheduler
+also spreads the initial chunk order across receivers, as described below.
 Here `native` means native Multi-Receiver over the private relay, including a
 one-receiver cohort; it does not mean a direct UDP route. Peer mesh is still
 relay-only. This command does not add peer direct/DERP transport.
@@ -61,6 +62,16 @@ endpoint needs this command; the new client reserves a1 from legacy routing.
   the file before another starts. This applies to probes and the requested file.
   Verified chunks can be seeded while downloads overlap. Admission is staggered,
   so this is not a claim of exactly simultaneous process startup.
+- Each mesh receiver gets a cyclic starting chunk at
+  `floor(receiver_index * chunk_count / receiver_count)`, carried inside its
+  authenticated RUN plan. For 64 chunks and four receivers, starts are 0/16/32/48.
+  This applies to both probes and the selected mesh file. Chunk order is a soft
+  preference after peer availability, rarity and load; it is not exclusive
+  ownership. All receivers can wrap around and request any missing chunk from
+  the sender, including after peer timeout, departure or resume. Very small
+  files or unequal receiver speeds can still cause overlapping source requests.
+  Use the updated build on every automatic endpoint; old a1 receivers reject
+  the added plan field instead of silently ignoring the scheduling policy.
 - Two sizes estimate fixed startup plus incremental transfer cost. Native's
   estimate is also bounded by receiver-count × file-size / sender upload cap;
   mesh uses its observed sender payload copies. A configured cap of0 is unlimited,
@@ -168,9 +179,24 @@ results precede the no-preload update. The new startup regression prevents any
 receiver from completing until all receivers have started, exercising both
 engine modes over authenticated sessions. Updated functional results are in
 [no-preload Windows cases](benchmarks/auto-no-preload-windows.json).
-All three updated Windows cases pass, including final SHA256 checks at all nine
+All three Windows cases at the no-preload step (`06ea3906`) passed, including final SHA256 checks at all nine
 destinations. The constrained case uses 2MiB so a native decision also fits the
 test round deadline. This run selected native: its 64s estimate versus mesh's
 52s did not meet the unchanged 25% margin. Actual native file-round time was
 63.72s, with 17.89s spent on probes beforehand. Targeted automatic-transfer race
 tests and `go vet` pass; `go fix -diff ./...` reports no changes.
+
+After adding chunk spreading, the same three functional cases pass with all nine
+destination hashes verified. The 2MiB/four-receiver/128KiB/s case now selects mesh:
+estimated native/mesh file times are 64.31s/24.84s, actual mesh file round 17.13s,
+probe overhead 14.33s. Source payload is 2,260,992 bytes versus the independent
+four-copy payload of 8,388,608 bytes; verified peer payload is 6,225,920 bytes.
+These are single local functional observations, not a repeated speed benchmark.
+Raw events: [chunk-spreading Windows cases](benchmarks/auto-chunk-spreading-windows.json).
+The cold-cohort regression also records the actual first two source DATA chunks
+per receiver, checks that all eight are distinct before any receiver can finish,
+and verifies useful peer exchange, final SHA256, cyclic completion and slow-peer
+fallback for both legacy and large schedulers.
+The full `meshexchange` and `meshcontrol` race suites pass on Windows, along with
+targeted automatic-transfer races, `go vet` and a clean `go fix -diff ./...`.
+The cold-cohort process/session regression also passes three consecutive race runs.

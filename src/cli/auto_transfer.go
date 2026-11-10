@@ -19,6 +19,7 @@ import (
 	"github.com/schollz/croc/v11/internal/cli"
 	"github.com/schollz/croc/v11/src/autotransfer"
 	"github.com/schollz/croc/v11/src/croc"
+	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/receivefs"
 )
@@ -271,8 +272,13 @@ func autoReplies(ctx context.Context, peers []*autotransfer.Peer, kind string, r
 // admission bounded; receiving and verified-chunk seeding can already overlap.
 func autoRunPeers(ctx context.Context, peers []*autotransfer.Peer, command autotransfer.Message) error {
 	deadline, _ := ctx.Deadline()
-	for _, p := range peers {
-		if e := p.Send(command); e != nil {
+	for i, p := range peers {
+		plan := command
+		if command.Mode == autotransfer.Mesh {
+			chunks := (command.Bytes + mesh.ChunkSize - 1) / mesh.ChunkSize
+			plan.ChunkStart = int(chunks * int64(i) / int64(len(peers)))
+		}
+		if e := p.Send(plan); e != nil {
 			return autotransfer.ErrProtocol
 		}
 		m, e := p.Receive(deadline)
@@ -385,6 +391,10 @@ func autoRunValid(m autotransfer.Message, round int) bool {
 	} else if m.Mode != autotransfer.Native {
 		return false
 	}
+	chunks := (m.Bytes + mesh.ChunkSize - 1) / mesh.ChunkSize
+	if m.ChunkStart < 0 || int64(m.ChunkStart) >= max(int64(1), chunks) || m.Mode == autotransfer.Native && m.ChunkStart != 0 {
+		return false
+	}
 	if len(m.Secret) != 67 || !strings.HasPrefix(m.Secret, prefix) {
 		return false
 	}
@@ -487,6 +497,7 @@ func autoReceiveRound(ctx context.Context, c *cli.Context, p *autotransfer.Peer,
 			rate = "1MiB/s"
 		}
 		args = []string{"mesh-transfer", "--scalable", "--out", dir, "--max-peers", strconv.Itoa(m.Receivers), "--duration", c.Duration("round-timeout").String(), "--peer-grace", "0s", "--max-upload-rate", rate, "--request-timeout", c.Duration("request-timeout").String()}
+		args = append(args, "--chunk-start", strconv.Itoa(m.ChunkStart))
 		if c.Bool("seed") {
 			args = append(args, "--seed")
 		}

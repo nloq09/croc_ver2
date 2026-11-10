@@ -27,8 +27,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - name: Authenticated selection and real slow-peer fallback races
-        run: go test -race -timeout 90s ./src/autotransfer ./src/cli ./src/meshexchange -run 'Test(Auto|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
+      - name: Authenticated selection, cold chunk spreading and slow-peer fallback races
+        run: go test -race -timeout 90s ./src/autotransfer ./src/cli ./src/meshexchange -run 'Test(Auto|SchedulerChunkSpreading|SchedulerSpread|ColdCohort|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
       - name: Build independent automatic endpoints
         run: go build -o croc-auto.exe .
       - name: Actual native and mesh decisions with final SHA256

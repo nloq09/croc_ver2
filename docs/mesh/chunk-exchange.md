@@ -95,7 +95,16 @@ checkpoint is promised.
 States are `missing -> requested -> received -> verified`. Each request has a
 unique counter, owner link, chunk and deadline. Peer-first selection offloads
 the sender when availability permits, then uses rarest availability, current
-load and deterministic index/peer tie breaks. The default initial peer-discovery
+load and cyclic chunk-order/peer tie breaks. An independent start derived from
+the authenticated sender channel avoids making every standalone receiver begin
+at chunk zero. `auto-transfer` instead assigns evenly spaced cohort starts for
+both probes and the selected file. This is a soft ordering preference: it does
+not reserve chunks, wait for another receiver, or prevent source fallback.
+Source and peer chunk wire frames are unchanged. Large schedulers still scan at
+most 512 candidates per pick (except the bounded last-two-chunk endgame), but
+continue after admitted work instead of skipping a full window on each pick;
+empty windows advance so sparse availability is eventually found.
+The default initial peer-discovery
 grace in the CLI is2s; the sender is fallback after it. This is a bounded wait,
 not a guarantee that every workload saves sender bytes.
 

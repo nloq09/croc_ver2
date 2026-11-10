@@ -266,6 +266,22 @@ func autoReplies(ctx context.Context, peers []*autotransfer.Peer, kind string, r
 	}
 	return result
 }
+
+// Start every receiver before waiting for any completed file. STARTED keeps
+// admission bounded; receiving and verified-chunk seeding can already overlap.
+func autoRunPeers(ctx context.Context, peers []*autotransfer.Peer, command autotransfer.Message) error {
+	deadline, _ := ctx.Deadline()
+	for _, p := range peers {
+		if e := p.Send(command); e != nil {
+			return autotransfer.ErrProtocol
+		}
+		m, e := p.Receive(deadline)
+		if e != nil || m.Kind != "STARTED" || m.Round != command.Round || !m.Success {
+			return autotransfer.ErrProtocol
+		}
+	}
+	return autoReplies(ctx, peers, "DONE", command.Round, nil)
+}
 func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, round int, mode, file, sha string, size int64, probe bool) (autotransfer.Sample, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Duration("round-timeout"))
 	defer cancel()
@@ -316,51 +332,8 @@ func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, 
 		return autotransfer.Sample{}, e
 	}
 	command := autotransfer.Message{Kind: "RUN", Round: round, Mode: mode, Secret: secret, Receivers: len(peers), Probe: probe, Name: filepath.Base(file), Bytes: size, SHA256: sha}
-	deadline, _ := ctx.Deadline()
-	ordered := append([]*autotransfer.Peer(nil), peers...)
-	if mode == autotransfer.Mesh {
-		for i, p := range ordered {
-			if p.Seed {
-				ordered[0], ordered[i] = ordered[i], ordered[0]
-				break
-			}
-		}
-	}
-	var preloaded *autotransfer.Peer
-	for i, p := range ordered {
-		if e = p.Send(command); e != nil {
-			return autotransfer.Sample{}, autotransfer.ErrProtocol
-		}
-		m, err := p.Receive(deadline)
-		if err != nil || m.Kind != "STARTED" || m.Round != round || !m.Success {
-			return autotransfer.Sample{}, autotransfer.ErrProtocol
-		}
-		if mode == autotransfer.Mesh && i == 0 {
-			autoStatus("preload", struct {
-				Round int  `json:"round"`
-				Probe bool `json:"probe"`
-			}{round, probe})
-			if !p.Seed {
-				return autotransfer.Sample{}, autotransfer.ErrProtocol
-			}
-			if e = autoReplies(ctx, []*autotransfer.Peer{p}, "DONE", round, nil); e != nil {
-				return autotransfer.Sample{}, e
-			}
-			preloaded = p
-		}
-	}
-	sample := autotransfer.Sample{Mode: mode, Bytes: size, Arrival: "bounded sequential starts"}
-	remaining := peers
-	if preloaded != nil {
-		sample.Arrival = "one completed consenting seeder before fanout; preload included"
-		remaining = nil
-		for _, p := range peers {
-			if p != preloaded {
-				remaining = append(remaining, p)
-			}
-		}
-	}
-	e = autoReplies(ctx, remaining, "DONE", round, nil)
+	sample := autotransfer.Sample{Mode: mode, Bytes: size, Arrival: "bounded sequential starts; no full-file preload"}
+	e = autoRunPeers(ctx, peers, command)
 	if e != nil {
 		return sample, errors.New("auto-transfer engine or integrity probe failed; session stopped")
 	}

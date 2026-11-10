@@ -4,16 +4,97 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/schollz/croc/v11/src/autotransfer"
 	"github.com/schollz/croc/v11/src/codephrase"
+	"github.com/schollz/croc/v11/src/comm"
+	"github.com/schollz/croc/v11/src/meshcontrol"
+	"github.com/schollz/croc/v11/src/pakekey"
 	"github.com/schollz/croc/v11/src/receivefs"
 )
+
+func TestAutoStartsEntireCohortBeforeWaitingForCompletion(t *testing.T) {
+	for _, mode := range []string{autotransfer.Native, autotransfer.Mesh} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			started := make(chan struct{}, 2)
+			allStarted := make(chan struct{})
+			errors := make(chan error, 2)
+			go func() {
+				for range 2 {
+					select {
+					case <-started:
+					case <-ctx.Done():
+						return
+					}
+				}
+				close(allStarted)
+			}()
+			var peers []*autotransfer.Peer
+			for i := range 2 {
+				left, right := net.Pipe()
+				secret := make([]byte, 32)
+				secret[0] = 1
+				type result struct {
+					s *meshcontrol.Session
+					e error
+				}
+				handshake := make(chan result, 1)
+				go func() {
+					s, e := meshcontrol.Handshake(ctx, comm.New(left), secret, 0, pakekey.PurposeMeshAdmission, strings.Repeat("a", 64), 2*time.Second)
+					handshake <- result{s, e}
+				}()
+				client, e := meshcontrol.Handshake(ctx, comm.New(right), secret, 1, pakekey.PurposeMeshAdmission, strings.Repeat("a", 64), 2*time.Second)
+				server := <-handshake
+				if e != nil || server.e != nil {
+					t.Fatal(e, server.e)
+				}
+				defer client.Close()
+				defer server.s.Close()
+				peers = append(peers, &autotransfer.Peer{Session: server.s, Seed: i == 0})
+				go func() {
+					p := &autotransfer.Peer{Session: client}
+					deadline, _ := ctx.Deadline()
+					m, e := p.Receive(deadline)
+					if e != nil {
+						errors <- e
+						return
+					}
+					if e = p.Send(autotransfer.Message{Kind: "STARTED", Round: m.Round, Success: true}); e != nil {
+						errors <- e
+						return
+					}
+					started <- struct{}{}
+					// Neither receiver can finish until BOTH have begun. Waiting for
+					// the first seeder's DONE before starting the other deadlocks.
+					select {
+					case <-allStarted:
+					case <-ctx.Done():
+						errors <- ctx.Err()
+						return
+					}
+					errors <- p.Send(autotransfer.Message{Kind: "DONE", Round: m.Round, Success: true})
+				}()
+			}
+			if e := autoRunPeers(ctx, peers, autotransfer.Message{Kind: "RUN", Round: 1, Mode: mode}); e != nil {
+				t.Fatal("receiver startup waited for a completed file", e)
+			}
+			for range 2 {
+				if e := <-errors; e != nil {
+					t.Fatal(e)
+				}
+			}
+		})
+	}
+}
 
 func TestAutoInvitationAndFlagGuards(t *testing.T) {
 	t.Setenv("LOGGER", "")

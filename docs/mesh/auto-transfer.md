@@ -56,10 +56,11 @@ endpoint needs this command; the new client reserves a1 from legacy routing.
   through actual native and m4 engines, with SHA256 verified at every receiver.
   Each trial has a new random invitation, independent PAKE sessions and isolated
   child configuration. No user file bytes are used as probe data.
-- Native starts receivers in bounded succession. Mesh first completes one
-  consenting seeder, then starts the others. Preload time is included. This is
-  the actual candidate policy, applied identically to mesh trials and a selected
-  mesh file transfer; it is not a simultaneous cold-start benchmark.
+- Both engines start receivers in admission order, waiting only for each
+  `STARTED` acknowledgment before starting the next. No receiver must complete
+  the file before another starts. This applies to probes and the requested file.
+  Verified chunks can be seeded while downloads overlap. Admission is staggered,
+  so this is not a claim of exactly simultaneous process startup.
 - Two sizes estimate fixed startup plus incremental transfer cost. Native's
   estimate is also bounded by receiver-count × file-size / sender upload cap;
   mesh uses its observed sender payload copies. A configured cap of0 is unlimited,
@@ -78,11 +79,12 @@ estimates exclude this already-incurred cost and can differ from actual timings.
 Small probes do not predict changing network load, CPU, filesystem-cache state,
 all large-file behavior, or every topology. Main verification/publication costs
 also differ from temporary probe completion. No universal fastest-mode claim is
-made. Raw functional results are [recorded here](benchmarks/auto-selection-windows.json).
+made. Historical preloaded results are [recorded here](benchmarks/auto-selection-windows.json);
+they are not evidence of the current cold-start selection behavior.
 
 Selection optimizes estimated completion and source payload, not relay bills.
 All mesh peer traffic still crosses the private relay and can increase its total
-traffic. Round seconds include source startup, preload, final verification and
+traffic. Round seconds include source startup, receiver admission, final verification and
 main publication; they exclude later metric settling/engine cleanup and the
 initial cohort wait. `probe_seconds` separately includes the paired trial setup
 and cleanup. These scopes must not be treated as whole-command wall time.
@@ -144,13 +146,16 @@ python -B scripts/auto_transfer_e2e.py --binary bin/croc-auto.exe --output auto-
 ```
 
 The process harness starts its own private relay and checks native for a small
-cohort, native without seed consent, and mesh under a measured sender bottleneck.
+cohort, native without seed consent, and paired native/mesh cold-start trials
+under a sender bottleneck. That last case may select either engine according to
+the measured evidence; a previously preloaded mesh win is not forced.
 It checks every destination SHA256 and final authenticated receipt. Each is a
 functional case, not a repeated benchmark or stable p95 estimate. The dedicated
 Automatic distribution workflow runs these cases and race tests on Linux,
 Windows and macOS; inspect actual Actions conclusions before claiming CI passed.
 
-Local verification passed on Windows and Linux: small cohort selects native,
+For the initial preloaded implementation (`889ad8a1`), local verification passed
+on Windows and Linux: small cohort selects native,
 no seed consent selects native, and four consenting receivers with128KiB/s
 sender cap select mesh after actual trials. Each platform checks nine requested
 file destinations plus all probe destinations. See [Windows cases](benchmarks/auto-selection-windows.json),
@@ -158,4 +163,14 @@ file destinations plus all probe destinations. See [Windows cases](benchmarks/au
 Full Linux suite and targeted races pass, including pinned-directory replacement
 and symlink-input checks. Windows targeted races and existing native1/2/5-receiver,
 13-file resume process regressions pass. This does not change the prior report's
-known Windows full-suite platform limitations.
+known Windows full-suite platform limitations. Those historical full-suite/race
+results precede the no-preload update. The new startup regression prevents any
+receiver from completing until all receivers have started, exercising both
+engine modes over authenticated sessions. Updated functional results are in
+[no-preload Windows cases](benchmarks/auto-no-preload-windows.json).
+All three updated Windows cases pass, including final SHA256 checks at all nine
+destinations. The constrained case uses 2MiB so a native decision also fits the
+test round deadline. This run selected native: its 64s estimate versus mesh's
+52s did not meet the unchanged 25% margin. Actual native file-round time was
+63.72s, with 17.89s spent on probes beforehand. Targeted automatic-transfer race
+tests and `go vet` pass; `go fix -diff ./...` reports no changes.

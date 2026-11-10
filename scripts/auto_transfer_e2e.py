@@ -57,9 +57,29 @@ def run_case(binary, name, count, size, seed, rate, timeout):
             wait(lambda:children['sender'].poll() is not None,'automatic file transfer')
             wait(lambda:all(children[f'r{i}'].poll() is not None for i in range(count)),'receiver shutdown')
             rows=[json.loads(line[len('auto_transfer '):]) for line in text('sender').splitlines() if line.startswith('auto_transfer ')]
+            if not any(row['event']=='completed' for row in rows):
+                diagnostic='\n'.join(role+': '+text(role)[-1800:] for role in ['sender',*[f'r{i}' for i in range(count)]])
+                raise AssertionError(f'{name}: transfer did not complete: '+diagnostic.replace(code,'[invitation]').replace(password,'[password]'))
             decision=next(row['value'] for row in rows if row['event']=='selection')
-            expected='mesh' if name=='constrained_mesh' else 'native'
-            if decision['mode']!=expected:raise AssertionError(f'{name}: expected {expected}, got {decision}; probes={rows}')
+            if name!='constrained_mesh' and decision['mode']!='native':raise AssertionError(f'{name}: expected native, got {decision}')
+            if any(row['event']=='preload' for row in rows):raise AssertionError('full-file preload reintroduced')
+            rounds=[row['value'] for row in rows if row['event'] in ('probe','completed')]
+            if any(row['arrival_policy']!='bounded sequential starts; no full-file preload' for row in rounds):raise AssertionError('unexpected receiver start schedule')
+            if name=='constrained_mesh':
+                # Cold-start trials may legitimately choose native. Assert the
+                # decision contract against observed evidence, not a preloaded win.
+                mesh=[row for row in rounds if row['mode']=='mesh']
+                native=[row for row in rounds if row['mode']=='native']
+                if len(mesh)<2 or len(native)<2:raise AssertionError('missing real paired probes')
+                last=mesh[1];useful=last['peer_payload_bytes']>0 and last['sender_payload_bytes']<.9*native[1]['sender_payload_bytes']
+                reason=decision['reason']
+                if decision['mode']=='mesh':
+                    if not useful or reason!='measured_offload_and_time_margin' or decision['estimated_mesh_seconds']>.75*decision['estimated_native_seconds']:raise AssertionError('mesh chosen without measured benefit')
+                elif reason=='no_useful_peer_offload':
+                    if useful:raise AssertionError('useful offload discarded without timing assessment')
+                elif reason=='native_estimated_faster_or_margin_small':
+                    if decision['estimated_mesh_seconds']<=.75*decision['estimated_native_seconds']:raise AssertionError('native chosen against reported time margin')
+                elif reason!='inconclusive_probe':raise AssertionError('unexpected native decision')
             for i in range(count):
                 actual=root/f'r{i}'/'payload.bin'
                 if hashlib.sha256(actual.read_bytes()).hexdigest()!=sha:raise AssertionError('SHA256 mismatch')
@@ -81,7 +101,9 @@ def main():
     parser.add_argument('--binary',required=True);parser.add_argument('--output',required=True)
     parser.add_argument('--case',choices=['all','few_receivers','no_seed_consent','constrained_mesh'],default='all')
     args=parser.parse_args();binary=str(Path(args.binary).resolve())
-    cases=[('few_receivers',2,1048576,True,'8MiB/s',90),('no_seed_consent',3,2097152,False,'8MiB/s',90),('constrained_mesh',4,4194304,True,'128KiB/s',170)]
+    # Native can now win the cold-start trials. Keep its full N-copy transfer
+    # within the 120-second round limit too (2 MiB * 4 / 128 KiB/s = 64s).
+    cases=[('few_receivers',2,1048576,True,'8MiB/s',90),('no_seed_consent',3,2097152,False,'8MiB/s',90),('constrained_mesh',4,2097152,True,'128KiB/s',170)]
     results=[];output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
     for case in cases:
         if args.case not in ('all',case[0]):continue

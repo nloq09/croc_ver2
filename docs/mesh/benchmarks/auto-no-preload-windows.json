@@ -1,0 +1,635 @@
+{
+  "binary_sha256": "a856bc7cf7f244b0b2d77795da468936fcf1da2c88f5cef4835de800b521b192",
+  "cases": [
+    {
+      "case": "few_receivers",
+      "receivers": 2,
+      "input_bytes": 1048576,
+      "sha256": "0e8deeeb58a7e0329c332116997255b383922fdc22803573cbf33f4a7d354740",
+      "all_checksums_verified": true,
+      "decision": {
+        "mode": "native",
+        "reason": "few_receivers"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "few_receivers"
+          }
+        },
+        {
+          "event": "probe_seconds",
+          "value": 0.0005825
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 1048576,
+            "seconds": 0.4316921,
+            "sender_payload_bytes": 2097152,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "no_seed_consent",
+      "receivers": 3,
+      "input_bytes": 2097152,
+      "sha256": "54156be9869c579c477415fc4fa1ba4afeb39ee9f3e8cf23a5f14935dff64a6d",
+      "all_checksums_verified": true,
+      "decision": {
+        "mode": "native",
+        "reason": "insufficient_seed_consent"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "insufficient_seed_consent"
+          }
+        },
+        {
+          "event": "probe_seconds",
+          "value": 0.0005394
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 2097152,
+            "seconds": 0.9448349,
+            "sender_payload_bytes": 6291456,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "constrained_mesh",
+      "receivers": 4,
+      "input_bytes": 2097152,
+      "sha256": "54156be9869c579c477415fc4fa1ba4afeb39ee9f3e8cf23a5f14935dff64a6d",
+      "all_checksums_verified": true,
+      "decision": {
+        "mode": "native",
+        "reason": "native_estimated_faster_or_margin_small",
+        "estimated_native_seconds": 64,
+        "estimated_mesh_seconds": 52
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "admitted",
+          "value": 4
+        },
+        {
+          "event": "probe",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 65536,
+            "seconds": 1.704286,
+            "sender_payload_bytes": 262144,
+            "peer_payload_bytes": 0
+          }
+        },
+        {
+          "event": "probe",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 262144,
+            "seconds": 7.6994911,
+            "sender_payload_bytes": 1048576,
+            "peer_payload_bytes": 0
+          }
+        },
+        {
+          "event": "probe",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "mesh",
+            "bytes": 65536,
+            "seconds": 1.5960765000000001,
+            "sender_payload_bytes": 262144,
+            "peer_payload_bytes": 65536
+          }
+        },
+        {
+          "event": "probe",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "mesh",
+            "bytes": 262144,
+            "seconds": 6.3519216,
+            "sender_payload_bytes": 851968,
+            "peer_payload_bytes": 294912
+          }
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "native_estimated_faster_or_margin_small",
+            "estimated_native_seconds": 64,
+            "estimated_mesh_seconds": 52
+          }
+        },
+        {
+          "event": "probe_seconds",
+          "value": 17.8920362
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 131072
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 262144
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 393216
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 524288
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 655360
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 786432
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 917504
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1048576
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1179648
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1310720
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1441792
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1572864
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1703936
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1835008
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 1966080
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2097152
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2228224
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2359296
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2490368
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2621440
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2752512
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2883584
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3014656
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3145728
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3276800
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3407872
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3538944
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3670016
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3801088
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3932160
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4063232
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4194304
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4325376
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4456448
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4587520
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4718592
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4849664
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4980736
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5111808
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5242880
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5373952
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5505024
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5636096
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5767168
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 5898240
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6029312
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6160384
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6291456
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6422528
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6553600
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6684672
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6815744
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6946816
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7077888
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7208960
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7340032
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7471104
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7602176
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7733248
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7864320
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 7995392
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 8126464
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 8257536
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 2097152,
+            "seconds": 63.7156306,
+            "sender_payload_bytes": 8388608,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    }
+  ]
+}

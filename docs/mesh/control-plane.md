@@ -1,5 +1,9 @@
 # Sender-authorized mesh control plane (phase02)
 
+Current CLI commands use client-owned allocation on ordinary stock croc rooms.
+This phase report describes the historical extended-relay backend. See
+[current protocol and limits](stock-relay.md).
+
 This is an opt-in, relay-only control plane. It discovers authorized peers and
 establishes actual pairwise encrypted sessions for heartbeat and metadata. It
 does not send files between receivers. Existing `send --mesh` remains phase01

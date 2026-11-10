@@ -11,7 +11,7 @@ import tempfile
 import time
 
 
-def run_case(binary, name, count, size, seed, rate, timeout):
+def run_case(binary, name, count, size, seed, rate, timeout, relay_binary=None):
     with tempfile.TemporaryDirectory(prefix='croc-auto-e2e-') as directory:
         root=Path(directory); payload=root/'payload.bin'
         block=hashlib.shake_256(b'croc auto distribution fixture').digest(65536)
@@ -29,7 +29,8 @@ def run_case(binary, name, count, size, seed, rate, timeout):
             env={k:v for k,v in os.environ.items() if not k.upper().startswith(('CROC_','UMAMI_')) and k.upper() not in ('LOGGER','SITE_URL')}
             env.update(CROC_SECRET=code,CROC_PASS=password,CROC_NO_UPDATE_CHECK='1',CROC_CONFIG_DIR=str(root/(role+'-config')))
             log=root/(role+'.log');logs[role]=log;stream=log.open('wb');streams.append(stream)
-            child=subprocess.Popen([binary,*args],env=env,stdin=subprocess.DEVNULL,stdout=stream,stderr=stream,cwd=root)
+            executable=relay_binary if role=='relay' and relay_binary else binary
+            child=subprocess.Popen([executable,*args],env=env,stdin=subprocess.DEVNULL,stdout=stream,stderr=stream,cwd=root)
             children[role]=child;return child
         def text(role):return logs[role].read_text(errors='replace')
         def wait(predicate,label):
@@ -41,7 +42,9 @@ def run_case(binary, name, count, size, seed, rate, timeout):
                 if time.monotonic()>deadline:raise AssertionError(f'{name}: deadline during {label}')
                 time.sleep(.04)
         try:
-            start('relay',['relay','--host','127.0.0.1','--ports',','.join(map(str,ports)),'--source-join-limit','1024','--max-connections','512','--max-pending-handshakes','128','--max-pending-handshakes-per-source','128'])
+            relay_args=['relay','--host','127.0.0.1','--ports',','.join(map(str,ports)),'--source-join-limit','1024','--max-pending-handshakes','128','--max-pending-handshakes-per-source','128']
+            if not relay_binary:relay_args+=['--max-connections','512']
+            start('relay',relay_args)
             def ready():
                 try:
                     with socket.create_connection(('127.0.0.1',ports[0]),timeout=.2):return True
@@ -95,14 +98,18 @@ def run_case(binary, name, count, size, seed, rate, timeout):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary',required=True);parser.add_argument('--output',required=True)
+    parser.add_argument('--relay-binary',help='independent unmodified relay binary; ordinary room protocol only')
     parser.add_argument('--case',choices=['all','few_receivers','no_seed_consent','constrained_mesh','small_file','quick_native','unlimited_mesh'],default='all')
     args=parser.parse_args();binary=str(Path(args.binary).resolve())
+    relay_binary=str(Path(args.relay_binary).resolve()) if args.relay_binary else None
     cases=[('few_receivers',2,1048576,True,'8MiB/s',90),('no_seed_consent',3,2097152,False,'8MiB/s',90),('constrained_mesh',4,2097152,True,'128KiB/s',90),('small_file',3,65536,True,'128KiB/s',90),('quick_native',3,1048576,True,'8MiB/s',90),('unlimited_mesh',3,1048576,True,'0',90)]
     results=[];output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
     for case in cases:
         if args.case not in ('all',case[0]):continue
-        results.append(run_case(binary,*case))
-        output.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest(),cases=results),indent=2)+'\n')
+        results.append(run_case(binary,*case,relay_binary=relay_binary))
+        report=dict(binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest(),relay_protocol='stock-pairwise',cases=results)
+        if relay_binary:report['relay_binary_sha256']=hashlib.sha256(Path(relay_binary).read_bytes()).hexdigest()
+        output.write_text(json.dumps(report,indent=2)+'\n')
 
 
 if __name__=='__main__':main()

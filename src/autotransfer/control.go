@@ -12,6 +12,7 @@ import (
 
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/pakekey"
+	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tcp"
 	"golang.org/x/crypto/hkdf"
 )
@@ -77,7 +78,7 @@ func (p *Peer) Receive(deadline time.Time) (Message, error) {
 func (p *Peer) Close() { p.Session.Close() }
 
 type Listener struct {
-	parent          *tcp.MultiControl
+	parent          relayrooms.Parent
 	ctx             context.Context
 	cancel          context.CancelFunc
 	wg              sync.WaitGroup
@@ -92,10 +93,10 @@ func Listen(ctx context.Context, relay, password, code string, count int) (*List
 		return nil, ErrProtocol
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	parent, e := tcp.CreateMultiScaled(ctx, relay, password, hash("croc/auto-transfer/v1/parent/"+code), count)
+	parent, e := relayrooms.Listen(ctx, relay, password, hash("croc/auto-transfer/v1/parent/"+code), count)
 	if e != nil {
 		cancel()
-		return nil, errors.New("auto-transfer requires an upgraded private relay; check password and capacity")
+		return nil, errors.New("auto-transfer could not connect to croc relay; check password and capacity")
 	}
 	l := &Listener{parent: parent, ctx: ctx, cancel: cancel, accepted: make(chan *Peer, count), limit: count}
 	l.wg.Go(func() {
@@ -200,7 +201,7 @@ func Join(ctx context.Context, relay, password, code string, seed bool) (*Peer, 
 		return nil, ErrProtocol
 	}
 	auth, stop := context.WithTimeout(ctx, 10*time.Second)
-	nonce, e := tcp.JoinMulti(auth, relay, password, hash("croc/auto-transfer/v1/parent/"+code))
+	nonce, e := relayrooms.Join(auth, relay, password, hash("croc/auto-transfer/v1/parent/"+code))
 	stop()
 	if e != nil {
 		return nil, ErrProtocol

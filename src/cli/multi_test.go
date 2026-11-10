@@ -11,11 +11,11 @@ func TestMultiFlagValidation(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"send", "--mesh", "file"}, "requires explicit --relay"},
+		{[]string{"--client-relay=false", "send", "--mesh", "file"}, "requires explicit --relay"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--mesh", "--multi=false", "file"}, "cannot explicitly disable"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--mesh", "--multi-resume=false", "file"}, "cannot explicitly disable"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--mesh", "--store", "file"}, "cannot be combined"},
-		{[]string{"send", "--multi", "file"}, "requires explicit --relay"},
+		{[]string{"--client-relay=false", "send", "--multi", "file"}, "requires explicit --relay"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--store", "file"}, "cannot be combined"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-receivers", "21", "file"}, "between 1 and 20"},
 		{[]string{"--relay", "127.0.0.1:1", "send", "--multi", "--max-concurrent-receivers", "0", "file"}, "between 1 and 20"},

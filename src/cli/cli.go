@@ -229,6 +229,7 @@ func newApp() *cli.App {
 		},
 	}
 	app.Flags = []cli.Flag{
+		&cli.BoolFlag{Name: "client-relay", Value: true, Hidden: true, Usage: "client-owned multi coordination over stock relay rooms"},
 		&cli.BoolFlag{Name: "internal-dns", Usage: "use a built-in DNS stub resolver rather than the host operating system"},
 		&cli.BoolFlag{Name: "classic", Usage: "toggle between the classic mode (insecure due to local attack vector) and new mode (secure)"},
 		&cli.BoolFlag{Name: "remember", Usage: "save these settings to reuse next time"},
@@ -664,8 +665,8 @@ func send(c *cli.Context) (err error) {
 	if c.Bool("multi-resume") && !c.Bool("multi") {
 		return errors.New("--multi-resume requires --multi")
 	}
-	if c.Bool("multi") && (stored || !c.IsSet("relay") || c.Bool("local")) {
-		return errors.New("--multi requires explicit --relay and cannot be combined with --store or --local")
+	if c.Bool("multi") && (stored || (!c.Bool("client-relay") && !c.IsSet("relay")) || c.Bool("local")) {
+		return errors.New("--multi cannot be combined with --store or --local; legacy coordination requires explicit --relay")
 	}
 	if c.IsSet("max-receivers") && !c.Bool("multi") {
 		return errors.New("--max-receivers requires --multi")
@@ -754,6 +755,7 @@ func send(c *cli.Context) (err error) {
 	crocOptions := croc.Options{
 		SharedSecret:      c.String("code"),
 		IsSender:          true,
+		ClientRelay:       c.Bool("client-relay"),
 		Debug:             c.Bool("debug"),
 		NoPrompt:          c.Bool("yes"),
 		RelayAddress:      c.String("relay"),
@@ -812,6 +814,10 @@ func send(c *cli.Context) (err error) {
 	}
 	writeTailcatRelayFallbackWarning(os.Stderr, crocOptions.Quiet, downgradedTransport)
 	publicRelayMode := usesPublicRelay(c, crocOptions)
+	if c.Bool("multi") && c.Bool("client-relay") {
+		// The parent invitation pins every derived room to one stock relay.
+		publicRelayMode = false
+	}
 
 	var fnames []string
 	stdinIsPipe := false
@@ -910,6 +916,13 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 			return fmt.Errorf("could not select public relay: %w", err)
 		}
 	}
+	if c.Bool("multi") && c.Bool("client-relay") {
+		if err = resolveClientRelay(c, crocOptions.SharedSecret); err != nil {
+			return err
+		}
+		crocOptions.RelayAddress, crocOptions.RelayAddress6 = c.String("relay"), ""
+		crocOptions.PublicRelay = false
+	}
 	minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, err := croc.GetFilesInfoWithExactExclusionsContext(c.Context, fnames, crocOptions.ZipFolder, crocOptions.GitIgnore, crocOptions.Exclude, crocOptions.ExcludeFile)
 	if err != nil {
 		return
@@ -984,6 +997,7 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 			renderer.Update(termui.MultiRow{Transport: v.Transport, ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
 		}}
 		config.Mesh = c.Bool("mesh")
+		config.ClientRelay = c.Bool("client-relay")
 		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
 			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)
 		})
@@ -1132,6 +1146,7 @@ func receive(c *cli.Context) (err error) {
 	crocOptions := croc.Options{
 		SharedSecret:      c.String("code"),
 		IsSender:          false,
+		ClientRelay:       c.Bool("client-relay"),
 		Debug:             c.Bool("debug"),
 		NoPrompt:          c.Bool("yes"),
 		RelayAddress:      c.String("relay"),
@@ -1268,7 +1283,13 @@ Run croc with no argument and paste the link at the prompt, or use:
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file receive")
 	}
 	if croc.IsMultiCode(crocOptions.SharedSecret) {
-		if !c.IsSet("relay") {
+		if c.Bool("client-relay") {
+			if err = resolveClientRelay(c, crocOptions.SharedSecret); err != nil {
+				return err
+			}
+			crocOptions.RelayAddress, crocOptions.RelayAddress6 = c.String("relay"), ""
+			crocOptions.PublicRelay = false
+		} else if !c.IsSet("relay") {
 			return errors.New("multi-v1 requires an explicit self-hosted --relay")
 		}
 		if c.String("out") != "" {

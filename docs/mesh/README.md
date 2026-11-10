@@ -1,8 +1,11 @@
 # Experimental mesh operations
 
 Mesh is opt-in. Native one-to-one, native multi and the original `send --mesh`
-manifest foundation keep their own modes. Upgrade sender, receivers and your
-private relay. No public relay is assumed to support mesh admission.
+manifest foundation keep their own modes. Upgrade sender and receivers.
+Current CLI coordination uses ordinary stock/public croc relay rooms; no relay
+upgrade is needed. See [client-owned coordination](stock-relay.md) for commands,
+admission limits and measured compatibility. Historical phase reports below
+describe the former extended-relay backend.
 
 For probe-free native/mesh selection before a file transfer, see
 [`auto-transfer`](auto-transfer.md). It uses a separate a1 invitation and keeps

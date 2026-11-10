@@ -25,24 +25,22 @@
 
 For more information about `croc`, see [my blog post](https://schollz.com/tinker/croc6/) or read a [recent interview I did](https://console.substack.com/p/console-91).
 
-## Multi-receiver sessions (self-hosted relay)
+## Multi-receiver sessions (stock relay)
 
-Share the same files with 1–20 receivers using this fork on the sender, receivers,
-and relay. Each receiver has an independent one-to-one transfer and PAKE key.
+Share the same files with 1–20 receivers using this fork on the sender and receivers.
+Coordination runs in the clients using ordinary stock croc relay rooms, including
+public relays. Each receiver has an independent one-to-one transfer and PAKE key.
 The default `send` and receive commands retain their existing behavior.
 
 ```sh
-# Run the upgraded relay; expose both ports to your clients.
-croc relay --host 0.0.0.0 --ports 9009,9010
-
 # Sender: prints one m1-... invitation after creating the parent session.
-croc --relay YOUR_RELAY:9009 send --multi --max-receivers 5 file.zip folder/
+croc send --multi --max-receivers 5 file.zip folder/
 
 # Or finish after three receivers have verified their downloads:
-croc --relay YOUR_RELAY:9009 send --multi --max-receivers 3 --multi-until 3 file.zip
+croc send --multi --max-receivers 3 --multi-until 3 file.zip
 
 # Run on each receiver, and paste the SAME invitation when prompted.
-croc --relay YOUR_RELAY:9009
+croc
 ```
 
 Use the same `--pass` on relay, sender, and receivers if changing the default
@@ -54,9 +52,8 @@ until Ctrl+C or `--multi-duration` (default/max 30m), even after a receiver
 finishes. `--multi-until N` stops after N verified completions (1–20). A duration
 timeout exits with an error; Ctrl+C shuts down cleanly. Pending authentication
 times out after 20s and each child transfer after 10m. Per-parent admission is
-bounded to 100 allocations. Counts 1 and 6–20 require a phase 04 relay and allow
-up to 100 allocations per source address; counts 2–5 keep the older 20-per-source
-policy. Independent relay admission limits still apply; see phase 04 below.
+bounded to 100 allocations. The stock relay's independent per-IP and per-room
+admission limits still apply, particularly for clients sharing one public IP.
 
 Sender progress shows a short random receiver ID, state, percentage, logical
 payload bytes sent, SHA-256 verified bytes, recent payload upload speed and
@@ -65,21 +62,22 @@ sends an authenticated final receipt. TTY output updates separate receiver
 rows; redirected output uses plain lines, coalesced every 250ms. No receiver IP,
 machine ID, room nonce or transfer key appears in the default progress output.
 
-An explicit `--relay` is required. Public relay discovery, legacy local relay
-discovery, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
-Older relays receive a capability probe and produce an actionable upgrade error;
-older clients must upgrade to recognize `m1-` invitations. Multi mode cannot be
+An explicit `--relay` overrides the invitation-selected public relay. Legacy local
+relay discovery, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
+Current clients send ordinary two-party relay handshakes; older multi clients must
+upgrade to use this coordination protocol. Multi mode cannot be
 combined with `--store`; stored transfers retain their separate lifecycle.
 
-Upgrade sender, receivers and relay for phase 02. See the
+See [current stock-relay commands, protocol and validation](docs/mesh/stock-relay.md).
+The historical extended-relay backend remains opt-in. See the
 [phase 02 report](docs/multi-receiver-phase2.md) for state transitions, protocol
 negotiation, cleanup and reproducible E2E commands. The
 [phase 01 report](docs/multi-receiver-phase01.md) records the original MVP.
 
 ### Independent resume and receiver restart (phase 03)
 
-Enable recovery on the sender, using phase 03 binaries on sender and receivers
-and a phase 02-or-newer self-hosted relay:
+Enable recovery on the sender using updated sender and receiver clients.
+Stock relays support the default client-owned coordination path:
 
 ```sh
 croc --relay YOUR_RELAY:9009 send --multi --multi-resume --max-receivers 3 --multi-until 3 large-file.zip
@@ -253,7 +251,7 @@ schema; mesh uses32KiB chunk IDs. See [commands, limits and real fault tests](do
 Use `--mesh-max-peers 20` on all endpoints. Legacy m3 keeps its original limits.
 Seeding stays opt-in with a default shared1MiB/s payload ceiling;
 `--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
-status. Peer traffic currently requires the private relay;
+status. Peer traffic currently crosses the selected stock/public relay;
 `--mesh-relay-only=false` fails explicitly. Native Tailcat direct/DERP remains
 available in ordinary transfers and is measured separately in the benchmarks.
 
@@ -272,6 +270,8 @@ or mesh before the requested file, without separate probe transfers. A heuristic
 uses cohort size, seed consent, file size and the configured upload ceiling;
 mesh source-speed learning uses verified chunks of the requested file itself.
 Receivers use `auto-transfer --out received --seed` to consent to peer upload.
+Receiver coordination runs in clients over stock relay rooms; no private relay
+process is required. Public relay admission limits still apply.
 See [commands, decision policy and source fallback](docs/mesh/auto-transfer.md).
 
 ![Example](src/install/customization.gif)

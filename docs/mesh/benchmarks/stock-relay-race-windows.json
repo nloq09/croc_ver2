@@ -1,0 +1,469 @@
+{
+  "binary_sha256": "e1e8a5b1aefa33b0cfb0862ae3fb4109ae5ce316c2e32ad0ce4b178bfc32e25e",
+  "relay_protocol": "stock-pairwise",
+  "cases": [
+    {
+      "case": "few_receivers",
+      "receivers": 2,
+      "input_bytes": 1048576,
+      "sha256": "0e8deeeb58a7e0329c332116997255b383922fdc22803573cbf33f4a7d354740",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 3.3380747999763116,
+      "decision": {
+        "mode": "native",
+        "reason": "few_receivers"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "few_receivers"
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 2097152
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 1048576,
+            "seconds": 1.6312391000000002,
+            "sender_payload_bytes": 2097152,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "no_seed_consent",
+      "receivers": 3,
+      "input_bytes": 2097152,
+      "sha256": "54156be9869c579c477415fc4fa1ba4afeb39ee9f3e8cf23a5f14935dff64a6d",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 4.106158399954438,
+      "decision": {
+        "mode": "native",
+        "reason": "insufficient_seed_consent"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "insufficient_seed_consent"
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 4390912
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 6291456
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 2097152,
+            "seconds": 2.2098212,
+            "sender_payload_bytes": 6291456,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "constrained_mesh",
+      "receivers": 4,
+      "input_bytes": 2097152,
+      "sha256": "54156be9869c579c477415fc4fa1ba4afeb39ee9f3e8cf23a5f14935dff64a6d",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 20.3154403999215,
+      "decision": {
+        "mode": "mesh",
+        "reason": "seeded_cohort_no_probe",
+        "native_payload_lower_bound_seconds": 64
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "admitted",
+          "value": 4
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "mesh",
+            "reason": "seeded_cohort_no_probe",
+            "native_payload_lower_bound_seconds": 64
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 65536
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 196608
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 327680
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 458752
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 589824
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 720896
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 851968
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 983040
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1114112
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1245184
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1376256
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1507328
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1638400
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1769472
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 1900544
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 2031616
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 2162688
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 2293760
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "mesh",
+            "bytes": 2097152,
+            "seconds": 17.9516201,
+            "sender_payload_bytes": 2326528,
+            "peer_payload_bytes": 6160384
+          }
+        }
+      ]
+    },
+    {
+      "case": "small_file",
+      "receivers": 3,
+      "input_bytes": 65536,
+      "sha256": "402c83f7d13bf6c009e080dbd933544b1cddbee76c3c4a01306a60b4f51a3ad1",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 4.309108300018124,
+      "decision": {
+        "mode": "native",
+        "reason": "small_file"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "small_file"
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 131072
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 196608
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 65536,
+            "seconds": 2.4326752,
+            "sender_payload_bytes": 196608,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "quick_native",
+      "receivers": 3,
+      "input_bytes": 1048576,
+      "sha256": "0e8deeeb58a7e0329c332116997255b383922fdc22803573cbf33f4a7d354740",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 3.7479126000544056,
+      "decision": {
+        "mode": "native",
+        "reason": "small_native_payload_budget",
+        "native_payload_lower_bound_seconds": 0.375
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "native",
+            "reason": "small_native_payload_budget",
+            "native_payload_lower_bound_seconds": 0.375
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "native",
+            "sender_payload_bytes": 3145728
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "native",
+            "bytes": 1048576,
+            "seconds": 1.8303873,
+            "sender_payload_bytes": 3145728,
+            "peer_payload_bytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "unlimited_mesh",
+      "receivers": 3,
+      "input_bytes": 1048576,
+      "sha256": "0e8deeeb58a7e0329c332116997255b383922fdc22803573cbf33f4a7d354740",
+      "all_checksums_verified": true,
+      "separate_probe_rounds": 0,
+      "session_wall_seconds": 3.6700822000857443,
+      "decision": {
+        "mode": "mesh",
+        "reason": "seeded_cohort_no_probe"
+      },
+      "events": [
+        {
+          "event": "admitted",
+          "value": 1
+        },
+        {
+          "event": "admitted",
+          "value": 2
+        },
+        {
+          "event": "admitted",
+          "value": 3
+        },
+        {
+          "event": "selection",
+          "value": {
+            "mode": "mesh",
+            "reason": "seeded_cohort_no_probe"
+          }
+        },
+        {
+          "event": "progress",
+          "value": {
+            "mode": "mesh",
+            "sender_payload_bytes": 557056
+          }
+        },
+        {
+          "event": "completed",
+          "value": {
+            "arrival_policy": "bounded sequential starts; no full-file preload",
+            "mode": "mesh",
+            "bytes": 1048576,
+            "seconds": 1.4946917,
+            "sender_payload_bytes": 2457600,
+            "peer_payload_bytes": 688128
+          }
+        }
+      ]
+    }
+  ],
+  "relay_binary_sha256": "8890dfe348ac0e7e51a609d995bb57edca0fc3a20970d22cfde1ebe916aa56eb",
+  "stock_relay_commit": "f4cfdc17e06ac8a5834e146666798170138c3391",
+  "stock_tcp_sha256": "b9ef9f8f85a16b19eea713c721b9dcb024e237dea923e5a4e11cc65ce01d5771",
+  "relay_multi_extensions_present": false,
+  "manual_multi_default_client_coordination": {
+    "receivers": [
+      2,
+      5
+    ],
+    "files_per_receiver": 13,
+    "resume_enabled": true,
+    "one_to_one_regression": true,
+    "all_checksums_verified": true
+  }
+}

@@ -105,13 +105,72 @@ func TestAutoStartsEntireCohortBeforeWaitingForCompletion(t *testing.T) {
 	}
 }
 
+func TestAutoReceiverFailureAbortsOtherAuthenticatedPeers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	var peers []*autotransfer.Peer
+	var clients []*autotransfer.Peer
+	for range 2 {
+		left, right := net.Pipe()
+		secret := make([]byte, 32)
+		secret[0] = 7
+		type handshake struct {
+			s   *meshcontrol.Session
+			err error
+		}
+		ready := make(chan handshake, 1)
+		go func() {
+			s, err := meshcontrol.Handshake(ctx, comm.New(left), secret, 0, pakekey.PurposeMeshAdmission, strings.Repeat("b", 64), time.Second)
+			ready <- handshake{s, err}
+		}()
+		s, err := meshcontrol.Handshake(ctx, comm.New(right), secret, 1, pakekey.PurposeMeshAdmission, strings.Repeat("b", 64), time.Second)
+		server := <-ready
+		if err != nil || server.err != nil {
+			t.Fatal(err, server.err)
+		}
+		peers = append(peers, &autotransfer.Peer{Session: server.s})
+		clients = append(clients, &autotransfer.Peer{Session: s})
+		defer s.Close()
+		defer server.s.Close()
+	}
+	aborted := make(chan error, 2)
+	deadline, _ := ctx.Deadline()
+	for i, p := range clients {
+		go func() {
+			if i == 0 {
+				if err := p.Send(autotransfer.Message{Kind: "FAILED", Round: 1, Reason: "engine_or_integrity"}); err != nil {
+					aborted <- err
+					return
+				}
+			}
+			m, err := p.Receive(deadline)
+			if err == nil && (m.Kind != "ABORT" || m.Round != 1) {
+				err = autotransfer.ErrProtocol
+			}
+			aborted <- err
+		}()
+	}
+	begin := time.Now()
+	if err := autoReplies(ctx, peers, "DONE", 1, nil); err == nil {
+		t.Fatal("failed receiver accepted as completion")
+	}
+	for range 2 {
+		if err := <-aborted; err != nil {
+			t.Fatal("missing authenticated group abort", err)
+		}
+	}
+	if time.Since(begin) > 4*time.Second {
+		t.Fatal("waited for full round deadline")
+	}
+}
+
 func TestAutoInvitationAndFlagGuards(t *testing.T) {
 	t.Setenv("LOGGER", "")
 	t.Setenv("CROC_SECRET", "a1-"+strings.Repeat("a", 64))
 	if _, e := codephrase.Parse(os.Getenv("CROC_SECRET")); e == nil {
 		t.Fatal("auto invitation entered native PAKE")
 	}
-	for _, args := range [][]string{{"--relay", "127.0.0.1:1"}, {"auto-transfer"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--receivers", "21"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--probe-large-bytes", "99999999"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--duration", "1s"}} {
+	for _, args := range [][]string{{"--relay", "127.0.0.1:1"}, {"auto-transfer", "--receivers", "0"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--receivers", "21"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--probe-large-bytes", "99999999"}, {"--relay", "127.0.0.1:1", "auto-transfer", "--duration", "1s"}} {
 		if e := newApp().RunContext(t.Context(), append([]string{"croc", "--no-update-check"}, args...)); e == nil {
 			t.Fatal("invalid invocation succeeded", args)
 		}

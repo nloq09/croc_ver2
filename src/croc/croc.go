@@ -133,6 +133,7 @@ type Options struct {
 	ExtendedClipboard bool
 	NoUpdateCheck     bool
 	Transport         TransportMode `json:",omitempty"`
+	ClientRelay       bool          `json:"-"`
 	// Child senders suppress invitations and leave shared temporary sources to the parent.
 	multiChild     bool
 	multiLifecycle bool

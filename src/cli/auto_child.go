@@ -25,6 +25,7 @@ type autoLog struct {
 	readyOnce, verifiedOnce, admittedOnce sync.Once
 	payload                               int64
 	stats                                 meshexchange.Stats
+	admissionStage                        string
 }
 
 func (l *autoLog) Write(b []byte) (int, error) {
@@ -34,6 +35,13 @@ func (l *autoLog) Write(b []byte) (int, error) {
 		if v == '\n' {
 			line := string(l.partial)
 			l.partial = l.partial[:0]
+			// Export only fixed diagnostic labels, never arbitrary child logs
+			// which can contain invitations or other session credentials.
+			for _, stage := range []string{"allocation", "control room", "PAKE confirmation", "HELLO", "HELLO (mesh-chunks-v1 upgrade required)", "signed grant", "grant acceptance"} {
+				if line == "mesh admission rejected: "+stage {
+					l.admissionStage = stage
+				}
+			}
 			if strings.HasPrefix(line, "Multi session ready (") || strings.HasPrefix(line, "Mesh transfer ready: ") {
 				l.readyOnce.Do(func() { close(l.ready) })
 			}
@@ -67,6 +75,15 @@ func (l *autoLog) snapshot() (int64, meshexchange.Stats) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.payload, l.stats
+}
+
+func (l *autoLog) admissionError() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.admissionStage != "" {
+		return errors.New("auto-transfer mesh admission failed: " + l.admissionStage)
+	}
+	return errors.New("auto-transfer mesh admission failed")
 }
 
 type autoChild struct {

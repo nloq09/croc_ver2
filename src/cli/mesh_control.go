@@ -32,9 +32,6 @@ func runMeshControl(c *cli.Context) error {
 	default:
 		return errors.New("mesh-control disallows verbose LOGGER configuration")
 	}
-	if !c.IsSet("relay") {
-		return errors.New("mesh-control requires explicit self-hosted --relay")
-	}
 	if c.Bool("debug") || c.Bool("quiet") || c.Bool("local") || c.String("ip") != "" {
 		return errors.New("mesh-control requires relay-only mode without debug, quiet, local or ip")
 	}
@@ -63,7 +60,10 @@ func runMeshControl(c *cli.Context) error {
 			return e
 		}
 	}
-	o := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}}
+	if err := resolveClientRelay(c, code); err != nil {
+		return err
+	}
+	o := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}, ClientRelay: true}
 	ctx, cancel := context.WithTimeout(c.Context, duration)
 	defer cancel()
 	if c.String("listen") != "" {

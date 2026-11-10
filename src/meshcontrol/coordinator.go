@@ -15,6 +15,7 @@ import (
 
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/pakekey"
+	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tcp"
 	"golang.org/x/crypto/hkdf"
 	"golang.org/x/time/rate"
@@ -68,6 +69,8 @@ type Options struct {
 	// ContinuePeers retains only existing signed, expiring pair leases if the
 	// source connection disappears. No offline join, renewal or new authority.
 	ContinuePeers bool
+	// ClientRelay uses only ordinary two-party rooms on unmodified croc relays.
+	ClientRelay bool
 }
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
@@ -170,7 +173,7 @@ type Coordinator struct {
 	manifestDigest string
 	public         ed25519.PublicKey
 	private        ed25519.PrivateKey
-	parent         *tcp.MultiControl
+	parent         relayrooms.Parent
 	ctx            context.Context
 	cancel         context.CancelFunc
 	closeOnce      sync.Once
@@ -211,11 +214,16 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	parent, e := tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
+	var parent relayrooms.Parent
+	if o.ClientRelay {
+		parent, e = relayrooms.Listen(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
+	} else {
+		parent, e = tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
+	}
 	if e != nil {
 		cancel()
 		clear(priv)
-		return nil, fmt.Errorf("%w: upgraded private relay with scaled multi support required; check password and capacity", ErrAdmission)
+		return nil, fmt.Errorf("%w: relay allocation unavailable; check password, protocol and capacity", ErrAdmission)
 	}
 	m := trusted.Snapshot()
 	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, parent: parent, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}

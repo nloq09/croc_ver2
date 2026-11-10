@@ -20,13 +20,13 @@ import (
 )
 
 func meshTransferCommand() *cli.Command {
-	return &cli.Command{Name: "mesh-transfer", Usage: "experimental verified single-file peer chunk exchange over a private relay", Flags: []cli.Flag{
+	return &cli.Command{Name: "mesh-transfer", Usage: "experimental verified single-file peer chunk exchange over stock croc relay rooms", Flags: []cli.Flag{
 		&cli.StringFlag{Name: "listen", Usage: "sender: share one regular file (32 MiB, or 2 GiB with --scalable)"},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "receiver destination directory; existing files are never replaced"},
 		&cli.BoolFlag{Name: "seed", Usage: "allow serving verified chunks while this process remains active"},
 		&cli.IntFlag{Name: "max-peers", Aliases: []string{"mesh-max-peers"}, Value: 5, Usage: "maximum receivers: 10 legacy, 20 scalable; set on every endpoint"},
 		&cli.BoolFlag{Name: "scalable", Usage: "experimental m4/mesh-chunks-v2: up to 2 GiB and 20 receivers"},
-		&cli.BoolFlag{Name: "mesh-relay-only", Value: true, Usage: "require private relay for peer traffic; disabling is unsupported"},
+		&cli.BoolFlag{Name: "mesh-relay-only", Value: true, Usage: "use croc relay rooms for peer traffic; disabling is unsupported"},
 		&cli.BoolFlag{Name: "metrics", Value: true, Usage: "emit redacted aggregate JSON status"},
 		&cli.IntFlag{Name: "seed-concurrency", Value: 2, Usage: "bounded seed workers per link,1..4"},
 		&cli.BoolFlag{Name: "resume", Usage: "keep encrypted checkpoint and rehash partial chunks after fresh admission"},
@@ -47,9 +47,6 @@ func runMeshTransfer(c *cli.Context) error {
 	case "", "info", "warn", "error":
 	default:
 		return errors.New("mesh-transfer disallows verbose LOGGER configuration")
-	}
-	if !c.IsSet("relay") {
-		return errors.New("mesh-transfer requires explicit self-hosted --relay")
 	}
 	if c.Bool("debug") || c.Bool("quiet") || c.Bool("local") || c.String("ip") != "" {
 		return errors.New("mesh-transfer requires relay-only mode without debug, quiet, local or ip")
@@ -137,7 +134,10 @@ func runMeshTransfer(c *cli.Context) error {
 		controlConfig.PeerDegree = 4
 		controlConfig.LeaseTTL = 30 * time.Minute
 	}
-	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: controlConfig, ContinuePeers: c.Bool("continue-peers")}
+	if err := resolveClientRelay(c, code); err != nil {
+		return err
+	}
+	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: controlConfig, ContinuePeers: c.Bool("continue-peers"), ClientRelay: true}
 	printStats := func(role string, e *meshexchange.Endpoint) {
 		if !c.Bool("metrics") {
 			return

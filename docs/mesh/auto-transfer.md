@@ -3,33 +3,34 @@
 `auto-transfer` selects one engine before sending the requested file, without
 separate probe files or trial transfers. It uses the authenticated receiver
 count, seed consent, file size and configured sender upload ceiling. Native
-means Multi-Receiver over the private relay, including a one-receiver cohort.
+means Multi-Receiver over ordinary croc relay rooms, including a one-receiver cohort.
 Mesh remains relay-only; neither mode implies a direct UDP/DERP route.
 Ordinary `send` and native `--transport auto` keep their own behavior.
 
 ## Run
 
-Build `go build -o bin/croc.exe .`. Start an upgraded private relay:
+Build `go build -o bin/croc.exe .`. A public stock relay is selected automatically;
+no separate relay process is needed. See [stock relay coordination](stock-relay.md)
+for the protocol, public-relay limits and validation. An optional self-hosted
+stock relay can be started as follows:
 
 ```powershell
 $env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
-.\bin\croc.exe relay --host 127.0.0.1 --ports 9009,9010 --source-join-limit 1024 --max-connections 512 --max-pending-handshakes 128 --max-pending-handshakes-per-source 128
+.\bin\croc.exe relay --host 127.0.0.1 --ports 9009,9010
 ```
 
-Sender, in another terminal:
+Sender with the default public relay (omit private password overrides):
 
 ```powershell
-$env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
 Remove-Item Env:CROC_SECRET -ErrorAction SilentlyContinue
-.\bin\croc.exe --relay 127.0.0.1:9009 auto-transfer --listen dataset.bin --receivers 5 --max-upload-rate 4MiB/s
+.\bin\croc.exe auto-transfer --listen dataset.bin --receivers 5 --max-upload-rate 4MiB/s
 ```
 
 Each receiver uses an independent process/output directory:
 
 ```powershell
-$env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
 $env:CROC_SECRET = 'a1-PASTE_INVITATION_FROM_SENDER'
-.\bin\croc.exe --relay 127.0.0.1:9009 auto-transfer --out received-B --seed --max-upload-rate 1MiB/s
+.\bin\croc.exe auto-transfer --out received-B --seed --max-upload-rate 1MiB/s
 ```
 
 Omit `--seed` to receive without contributing uploads. Sender waits for exactly
@@ -70,7 +71,7 @@ switch or re-download during the file.
 
 Round seconds include source startup, receiver admission, verification and file
 publication. They exclude the initial cohort wait and later metric settling /
-engine cleanup. All mesh traffic still crosses the private relay and may
+engine cleanup. All mesh traffic still crosses the selected relay and may
 increase its total traffic even when sender payload is reduced.
 
 ## Source speed selection and fallback

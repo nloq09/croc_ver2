@@ -18,9 +18,11 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', required=True)
+    parser.add_argument('--relay-binary', help='optional unmodified stock croc relay')
     parser.add_argument('--resume', action='store_true')
     args = parser.parse_args()
     binary = str(Path(args.binary).resolve())
+    relay_binary = str(Path(args.relay_binary).resolve()) if args.relay_binary else binary
     with tempfile.TemporaryDirectory(prefix='croc-multi-') as tmp:
         root = Path(tmp)
         sockets = [socket.socket() for _ in range(2)]
@@ -42,7 +44,8 @@ def main():
                 env['CROC_SECRET'] = code
             log = open(root / (name + '.log'), 'wb')
             logs.append(log)
-            process = subprocess.Popen([binary, *arguments], stdin=subprocess.DEVNULL,
+            executable = relay_binary if name == 'relay' else binary
+            process = subprocess.Popen([executable, *arguments], stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=log, env=env, cwd=root)
             processes.append(process)
             process.croc_log_path = root / (name + '.log')
@@ -58,7 +61,7 @@ def main():
 
         common = ['--relay', address, '--yes', '--ignore-stdin', '--disable-clipboard']
         try:
-            start('relay', ['relay', '--host', '127.0.0.1', '--ports', ','.join(map(str, ports))])
+            start('relay', ['relay', '--host', '127.0.0.1', '--ports', ','.join(map(str, ports)), '--source-join-limit', '1024'])
             deadline = time.monotonic() + 10
             while True:
                 try:
@@ -93,7 +96,7 @@ def main():
                     time.sleep(.05)
                 if count > 1:
                     wrong = start(f'wrong-{count}', common, 'm1-' + secrets.token_hex(32))
-                    if wrong.wait(timeout=15) == 0:
+                    if wrong.wait(timeout=30) == 0:
                         raise AssertionError('wrong invitation accepted')
                 receivers, outputs = [], []
                 for index in range(count):

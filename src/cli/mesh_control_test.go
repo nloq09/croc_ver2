@@ -8,11 +8,12 @@ import (
 
 func TestMeshControlFlagValidation(t *testing.T) {
 	t.Setenv("LOGGER", "")
+	t.Setenv("CROC_SECRET", "")
 	for _, test := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"mesh-control"}, "explicit self-hosted"},
+		{[]string{"mesh-control"}, "capability mismatch"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-control", "--max-peers", "6"}, "invalid mesh-control limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-control", "--duration", "0s"}, "invalid mesh-control limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-control", "--stop-seed-after", "1s"}, "requires explicit --seed"},

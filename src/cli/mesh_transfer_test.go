@@ -12,7 +12,7 @@ func TestMeshTransferFlagValidation(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"mesh-transfer"}, "explicit self-hosted"},
+		{[]string{"mesh-transfer"}, "upgraded m3 invitation"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--scalable", "--max-peers", "21"}, "invalid mesh-transfer limits"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--mesh-relay-only=false"}, "direct/DERP transport is not implemented"},
 		{[]string{"--relay", "127.0.0.1:1", "mesh-transfer", "--max-peers", "11"}, "invalid mesh-transfer limits"},

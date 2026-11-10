@@ -1,0 +1,21 @@
+{
+  "case": "public_mesh",
+  "requested_bytes": 1048576,
+  "receivers": 3,
+  "explicit_relay_flag": false,
+  "relay": "3.getcroc.com:9009",
+  "success": false,
+  "reason": "public relay connection or session failed",
+  "exits": {
+    "sender": null,
+    "r0": null,
+    "r1": null,
+    "r2": 1
+  },
+  "diagnostics": {
+    "sender": "_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":65536}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":65536}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":65536}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":65536}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":131072}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":196608}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":327680}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":458752}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":622592}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":720896}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":851968}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":983040}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1146880}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1277952}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1376256}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1507328}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1638400}}\nauto_transfer {\"event\":\"progress\",\"value\":{\"mode\":\"mesh\",\"sender_payload_bytes\":1769472}}\n",
+    "r0": "Auto transfer admitted; waiting for file transfer\nAuto receiving via mesh\n",
+    "r1": "Auto transfer admitted; waiting for file transfer\nAuto receiving via mesh\n",
+    "r2": "Auto transfer admitted; waiting for file transfer\nAuto receiving via mesh\nauto-transfer mesh admission failed: allocation\n"
+  }
+}

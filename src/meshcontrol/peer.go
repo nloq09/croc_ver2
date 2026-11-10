@@ -10,6 +10,7 @@ import (
 
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/pakekey"
+	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tcp"
 	"golang.org/x/time/rate"
 )
@@ -74,7 +75,12 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	stage := "allocation"
 	fail := func() (*Node, error) { cancel(); return nil, fmt.Errorf("%w: %s", ErrAdmission, stage) }
 	authCtx, authCancel := context.WithTimeout(ctx, cfg.HandshakeTimeout)
-	nonce, e := tcp.JoinMulti(authCtx, o.Relay, o.Password, parent)
+	var nonce string
+	if o.ClientRelay {
+		nonce, e = relayrooms.Join(authCtx, o.Relay, o.Password, parent)
+	} else {
+		nonce, e = tcp.JoinMulti(authCtx, o.Relay, o.Password, parent)
+	}
 	authCancel()
 	if e != nil {
 		return fail()

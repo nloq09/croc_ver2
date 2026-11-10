@@ -1,0 +1,8 @@
+{
+  "case": "public_native_two_receivers",
+  "requested_bytes": 32768,
+  "explicit_relay_flag": false,
+  "relay": "4.getcroc.com:9009",
+  "success": true,
+  "sha256": "4fe8a69489b4a8c748785b38c9b153a3a630aa2801eb94f5dc76745a09b61a55"
+}

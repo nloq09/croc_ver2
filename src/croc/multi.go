@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/schollz/croc/v11/src/message"
+	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tailcattransport"
 	"github.com/schollz/croc/v11/src/tcp"
 )
@@ -84,6 +85,7 @@ func SendMulti(ctx context.Context, o Options, max int, files, folders []FileInf
 type MultiConfig struct {
 	Mesh                                            bool // experimental sender-manifest/chunk foundation; requires Resume
 	Resume                                          bool
+	ClientRelay                                     bool // client-owned allocation on ordinary relay rooms
 	MaxReceivers, CompletionTarget                  int
 	Duration, JoinTimeout, ChildTimeout, HistoryTTL time.Duration
 	OnEvent                                         func(MultiEvent)
@@ -203,8 +205,10 @@ func sendMultiManaged(ctx context.Context, o Options, config MultiConfig, files,
 		deadline, _ := ctx.Deadline()
 		recovery = &recoveryRegistry{records: make(map[[32]byte]*recoveryRecord), manifest: manifestID, deadline: deadline, now: time.Now}
 	}
-	var parent *tcp.MultiControl
-	if config.legacy {
+	var parent relayrooms.Parent
+	if config.ClientRelay {
+		parent, err = relayrooms.Listen(ctx, o.RelayAddress, o.RelayPassword, id, max)
+	} else if config.legacy {
 		parent, err = tcp.CreateMulti(ctx, o.RelayAddress, o.RelayPassword, id, max)
 	} else if max == 1 || max > 5 {
 		parent, err = tcp.CreateMultiScaled(ctx, o.RelayAddress, o.RelayPassword, id, max)
@@ -640,7 +644,12 @@ func receiveMultiAttempt(ctx context.Context, o Options, cp *resumeCheckpoint) e
 	if err != nil {
 		return err
 	}
-	nonce, err := tcp.JoinMulti(ctx, o.RelayAddress, o.RelayPassword, id)
+	var nonce string
+	if o.ClientRelay {
+		nonce, err = relayrooms.Join(ctx, o.RelayAddress, o.RelayPassword, id)
+	} else {
+		nonce, err = tcp.JoinMulti(ctx, o.RelayAddress, o.RelayPassword, id)
+	}
 	if err != nil {
 		return err
 	}

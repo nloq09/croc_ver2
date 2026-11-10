@@ -48,7 +48,8 @@ def run_case(binary, name, count, size, seed, rate, timeout):
                 except OSError:return False
             wait(ready,'relay')
             common=['--relay',relay,'auto-transfer','--duration',f'{int(timeout)}s','--round-timeout',f'{min(int(timeout)-5,120)}s']
-            start('sender',[*common,'--listen',str(payload),'--receivers',str(count),'--join-timeout','20s','--probe-small-bytes','65536','--probe-large-bytes','262144','--max-upload-rate',rate])
+            sender_begin=time.monotonic()
+            start('sender',[*common,'--listen',str(payload),'--receivers',str(count),'--join-timeout','20s','--max-upload-rate',rate])
             wait(lambda:'Auto transfer ready:' in text('sender'),'source readiness')
             for i in range(count):
                 flags=['--seed','--max-upload-rate','8MiB/s'] if seed else []
@@ -56,36 +57,31 @@ def run_case(binary, name, count, size, seed, rate, timeout):
                 wait(lambda:'Auto transfer admitted' in text(f'r{i}'),'admission')
             wait(lambda:children['sender'].poll() is not None,'automatic file transfer')
             wait(lambda:all(children[f'r{i}'].poll() is not None for i in range(count)),'receiver shutdown')
+            session_wall=time.monotonic()-sender_begin
             rows=[json.loads(line[len('auto_transfer '):]) for line in text('sender').splitlines() if line.startswith('auto_transfer ')]
             if not any(row['event']=='completed' for row in rows):
                 diagnostic='\n'.join(role+': '+text(role)[-1800:] for role in ['sender',*[f'r{i}' for i in range(count)]])
                 raise AssertionError(f'{name}: transfer did not complete: '+diagnostic.replace(code,'[invitation]').replace(password,'[password]'))
             decision=next(row['value'] for row in rows if row['event']=='selection')
-            if name!='constrained_mesh' and decision['mode']!='native':raise AssertionError(f'{name}: expected native, got {decision}')
-            if any(row['event']=='preload' for row in rows):raise AssertionError('full-file preload reintroduced')
-            rounds=[row['value'] for row in rows if row['event'] in ('probe','completed')]
+            expected='mesh' if name in ('constrained_mesh','unlimited_mesh') else 'native'
+            if decision['mode']!=expected:raise AssertionError(f'{name}: expected {expected}, got {decision}')
+            if any(row['event'] in ('preload','probe','probe_seconds') for row in rows):raise AssertionError('separate probe or full-file preload reintroduced')
+            rounds=[row['value'] for row in rows if row['event']=='completed']
+            if len(rounds)!=1 or rounds[0]['bytes']!=size:raise AssertionError('expected exactly one requested-file round')
             if any(row['arrival_policy']!='bounded sequential starts; no full-file preload' for row in rounds):raise AssertionError('unexpected receiver start schedule')
             if name=='constrained_mesh':
-                # Cold-start trials may legitimately choose native. Assert the
-                # decision contract against observed evidence, not a preloaded win.
-                mesh=[row for row in rounds if row['mode']=='mesh']
-                native=[row for row in rounds if row['mode']=='native']
-                if len(mesh)<2 or len(native)<2:raise AssertionError('missing real paired probes')
-                last=mesh[1];useful=last['peer_payload_bytes']>0 and last['sender_payload_bytes']<.9*native[1]['sender_payload_bytes']
-                reason=decision['reason']
-                if decision['mode']=='mesh':
-                    if not useful or reason!='measured_offload_and_time_margin' or decision['estimated_mesh_seconds']>.75*decision['estimated_native_seconds']:raise AssertionError('mesh chosen without measured benefit')
-                elif reason=='no_useful_peer_offload':
-                    if useful:raise AssertionError('useful offload discarded without timing assessment')
-                elif reason=='native_estimated_faster_or_margin_small':
-                    if decision['estimated_mesh_seconds']<=.75*decision['estimated_native_seconds']:raise AssertionError('native chosen against reported time margin')
-                elif reason!='inconclusive_probe':raise AssertionError('unexpected native decision')
+                # Useful peer exchange is measured on the requested file itself.
+                actual=rounds[0]
+                if actual['peer_payload_bytes']<=0 or actual['sender_payload_bytes']>=size*count:raise AssertionError('no useful actual-file offload')
+            if expected=='mesh' and decision['reason']!='seeded_cohort_no_probe':raise AssertionError('missing heuristic decision reason')
+            if any(key.startswith('estimated_') for key in decision):raise AssertionError('fabricated engine ETA without probes')
             for i in range(count):
                 actual=root/f'r{i}'/'payload.bin'
                 if hashlib.sha256(actual.read_bytes()).hexdigest()!=sha:raise AssertionError('SHA256 mismatch')
                 if 'Auto file verified' not in text(f'r{i}'):raise AssertionError('missing authenticated final receipt')
+                if text(f'r{i}').count('Auto receiving via')!=1:raise AssertionError('receiver ran more than one file round')
                 if code in text(f'r{i}') or password in text(f'r{i}'):raise AssertionError('receiver credential leak')
-            result=dict(case=name,receivers=count,input_bytes=size,sha256=sha,all_checksums_verified=True,decision=decision,events=rows)
+            result=dict(case=name,receivers=count,input_bytes=size,sha256=sha,all_checksums_verified=True,separate_probe_rounds=0,session_wall_seconds=session_wall,decision=decision,events=rows)
             print('PASS',name,decision,flush=True);return result
         finally:
             for child in reversed(list(children.values())):
@@ -99,11 +95,9 @@ def run_case(binary, name, count, size, seed, rate, timeout):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary',required=True);parser.add_argument('--output',required=True)
-    parser.add_argument('--case',choices=['all','few_receivers','no_seed_consent','constrained_mesh'],default='all')
+    parser.add_argument('--case',choices=['all','few_receivers','no_seed_consent','constrained_mesh','small_file','quick_native','unlimited_mesh'],default='all')
     args=parser.parse_args();binary=str(Path(args.binary).resolve())
-    # Native can now win the cold-start trials. Keep its full N-copy transfer
-    # within the 120-second round limit too (2 MiB * 4 / 128 KiB/s = 64s).
-    cases=[('few_receivers',2,1048576,True,'8MiB/s',90),('no_seed_consent',3,2097152,False,'8MiB/s',90),('constrained_mesh',4,2097152,True,'128KiB/s',170)]
+    cases=[('few_receivers',2,1048576,True,'8MiB/s',90),('no_seed_consent',3,2097152,False,'8MiB/s',90),('constrained_mesh',4,2097152,True,'128KiB/s',90),('small_file',3,65536,True,'128KiB/s',90),('quick_native',3,1048576,True,'8MiB/s',90),('unlimited_mesh',3,1048576,True,'0',90)]
     results=[];output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
     for case in cases:
         if args.case not in ('all',case[0]):continue

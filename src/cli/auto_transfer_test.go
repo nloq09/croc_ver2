@@ -73,7 +73,7 @@ func TestAutoStartsEntireCohortBeforeWaitingForCompletion(t *testing.T) {
 					if mode == autotransfer.Mesh {
 						wantStart = i * 16
 					}
-					if m.Kind != "RUN" || m.ChunkStart != wantStart {
+					if m.Kind != "RUN" || m.Probe || m.Round != 1 || m.ChunkStart != wantStart {
 						errors <- autotransfer.ErrProtocol
 						return
 					}
@@ -145,6 +145,21 @@ func TestAutoChunkStartPlanBounds(t *testing.T) {
 	m.Mode, m.Secret, m.ChunkStart = autotransfer.Native, "m1-"+strings.Repeat("a", 64), 1
 	if autoRunValid(m, 1) {
 		t.Fatal("mesh ordering leaked into native plan")
+	}
+}
+
+func TestAutoRejectsLegacyProbeAndExtraFileRounds(t *testing.T) {
+	m := autotransfer.Message{Kind: "RUN", Round: 1, Mode: autotransfer.Mesh, Secret: "m4-" + strings.Repeat("a", 64), Name: "probe.bin", Bytes: 1 << 20, SHA256: strings.Repeat("a", 64), Receivers: 3}
+	if !autoRunValid(m, 1) {
+		t.Fatal("a requested user file may be named probe.bin")
+	}
+	m.Probe = true
+	if autoRunValid(m, 1) {
+		t.Fatal("legacy synthetic probe plan accepted")
+	}
+	m.Probe, m.Round = false, 2
+	if autoRunValid(m, 2) {
+		t.Fatal("extra file round accepted")
 	}
 }
 func TestAutoPublicationHashAndNoReplace(t *testing.T) {

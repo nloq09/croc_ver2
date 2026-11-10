@@ -1,62 +1,37 @@
 package autotransfer
 
-import (
-	"math"
-	"testing"
-)
+import "testing"
 
-func probeSamples() []Sample {
-	const mb = 1024 * 1024
-	return []Sample{{Mode: Native, Bytes: mb, Seconds: 1.5, SenderBytes: 5 * mb}, {Mode: Native, Bytes: 4 * mb, Seconds: 5.25, SenderBytes: 20 * mb}, {Mode: Mesh, Bytes: mb, Seconds: 1, SenderBytes: mb, PeerBytes: 4 * mb}, {Mode: Mesh, Bytes: 4 * mb, Seconds: 2.2, SenderBytes: 4 * mb, PeerBytes: 16 * mb}}
-}
-func TestAutoPolicyRequiresUsefulOffloadAndTimeMargin(t *testing.T) {
+func TestAutoProbeFreeSelection(t *testing.T) {
 	for _, tc := range []struct {
-		name, want string
-		change     func([]Sample)
+		name             string
+		bytes, rate      int64
+		receivers, seeds int
+		mode, reason     string
 	}{
-		{"bottleneck", Mesh, func([]Sample) {}},
-		{"weak_peers", Native, func(s []Sample) { s[3].Seconds = 8 }},
-		{"no_upload_offload", Native, func(s []Sample) { s[3].SenderBytes = s[1].SenderBytes }},
-		{"no_peer_data", Native, func(s []Sample) { s[3].PeerBytes = 0 }},
-		{"insufficient_margin", Native, func(s []Sample) { s[3].Seconds = 4.3 }},
-		{"flat_timing", Native, func(s []Sample) { s[1].Seconds = s[0].Seconds }},
-		{"nan", Native, func(s []Sample) { s[3].Seconds = math.NaN() }},
-		{"infinite", Native, func(s []Sample) { s[3].Seconds = math.Inf(1) }},
-		{"mismatched_workload", Native, func(s []Sample) { s[3].Bytes++ }},
+		{"few", 100 << 20, 0, 2, 2, Native, "few_receivers"},
+		{"consent", 100 << 20, 0, 5, 1, Native, "insufficient_seed_consent"},
+		{"small", 1<<20 - 1, 1, 5, 5, Native, "small_file"},
+		{"empty", 0, 0, 5, 5, Native, "small_file"},
+		{"fast_native", 2 << 20, 8 << 20, 4, 4, Native, "small_native_payload_budget"},
+		{"slow_sender", 2 << 20, 128 << 10, 4, 4, Mesh, "seeded_cohort_no_probe"},
+		{"unlimited_unknown", 2 << 20, 0, 4, 4, Mesh, "seeded_cohort_no_probe"},
+		{"minimum_mesh", 1 << 20, 0, 3, 2, Mesh, "seeded_cohort_no_probe"},
+		{"two_second_boundary", 1 << 20, 2 << 20, 4, 4, Mesh, "seeded_cohort_no_probe"},
+		{"max", 2 << 30, 0, 20, 20, Mesh, "seeded_cohort_no_probe"},
+		{"invalid_size", 2<<30 + 1, 0, 4, 4, Native, "invalid_selection_inputs"},
+		{"invalid_rate", 1 << 20, -1, 4, 4, Native, "invalid_selection_inputs"},
+		{"invalid_count", 1 << 20, 0, 21, 4, Native, "invalid_selection_inputs"},
+		{"invalid_seeds", 1 << 20, 0, 4, 5, Native, "invalid_selection_inputs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := probeSamples()
-			tc.change(s)
-			d := Select(100<<20, 4<<20, 5, s)
-			if d.Mode != tc.want {
+			d := Select(tc.bytes, tc.rate, tc.receivers, tc.seeds)
+			if d.Mode != tc.mode || d.Reason != tc.reason {
 				t.Fatal(d)
 			}
 		})
 	}
-	if d := Select(100<<20, 1<<20, 5, probeSamples()); d.NativeSeconds < 500 {
-		t.Fatal("ignored configured sender payload ceiling", d)
-	}
-}
-func TestAutoPolicyAvoidsUnamortizedProbesAndRequiresConsent(t *testing.T) {
-	for _, tc := range []struct {
-		bytes            int64
-		receivers, seeds int
-		reason           string
-	}{{100 << 20, 2, 2, "few_receivers"}, {100 << 20, 5, 0, "insufficient_seed_consent"}, {1 << 20, 5, 5, "probe_overhead_dominates"}, {100 << 20, 5, 2, ""}} {
-		if got := Preliminary(tc.bytes, tc.receivers, tc.seeds, 4<<20); got != tc.reason {
-			t.Fatal(tc, got)
-		}
-	}
-}
-func TestAutoProbeBudgetScalesWithSenderCeilingAndCohort(t *testing.T) {
-	small, large := ProbeSizes(256<<10, 4<<20, 4, 128<<10)
-	if small != 64<<10 || large != 256<<10 {
-		t.Fatal(small, large)
-	}
-	if a, b := ProbeSizes(256<<10, 4<<20, 20, 128<<10); a != 0 || b != 0 {
-		t.Fatal("minimum probe exceeds budget", a, b)
-	}
-	if a, b := ProbeSizes(256<<10, 4<<20, 20, 0); a != 256<<10 || b != 4<<20 {
-		t.Fatal("unlimited changed explicit ceilings", a, b)
+	if d := Select(2<<20, 128<<10, 4, 4); d.NativePayloadSeconds != 64 {
+		t.Fatal("incorrect native payload lower bound", d)
 	}
 }

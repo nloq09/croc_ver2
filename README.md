@@ -268,8 +268,9 @@ netem laboratory tests packet loss without changing public infrastructure.
 
 `auto-transfer --listen dataset.bin --receivers 5` uses a separate `a1-`
 invitation, waits for the authenticated cohort and chooses native Multi-Receiver
-or mesh before the requested file. Eligible cohorts run bounded real-engine
-probes; small cohorts, missing seed consent or inconclusive results choose native.
+or mesh before the requested file, without separate probe transfers. A heuristic
+uses cohort size, seed consent, file size and the configured upload ceiling;
+mesh source-speed learning uses verified chunks of the requested file itself.
 Receivers use `auto-transfer --out received --seed` to consent to peer upload.
 See [commands, decision policy and source fallback](docs/mesh/auto-transfer.md).
 

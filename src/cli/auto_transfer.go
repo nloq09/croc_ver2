@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,16 +24,14 @@ import (
 )
 
 func autoTransferCommand() *cli.Command {
-	return &cli.Command{Name: "auto-transfer", Usage: "experimental measured native/mesh selection before a private-relay single-file transfer", Flags: []cli.Flag{
+	return &cli.Command{Name: "auto-transfer", Usage: "experimental probe-free native/mesh selection for a private-relay single-file transfer", Flags: []cli.Flag{
 		&cli.StringFlag{Name: "listen", Usage: "sender: one regular file, at most 2 GiB"},
 		&cli.IntFlag{Name: "receivers", Value: 2, Usage: "sender: exact cohort to await, 1..20"},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "receiver: destination; existing files are never replaced"},
-		&cli.BoolFlag{Name: "seed", Usage: "receiver consent to upload verified mesh chunks, including probes"},
+		&cli.BoolFlag{Name: "seed", Usage: "receiver consent to upload verified chunks of the requested file"},
 		&cli.StringFlag{Name: "max-upload-rate", Value: "0", Usage: "sender aggregate payload ceiling; receiver seed ceiling (default receiver 1MiB/s)"},
-		&cli.IntFlag{Name: "probe-small-bytes", Value: 256 * 1024, Usage: "sender: small real-engine probe, 64KiB..1MiB"},
-		&cli.IntFlag{Name: "probe-large-bytes", Value: 4 * 1024 * 1024, Usage: "sender: large real-engine probe, twice small..8MiB"},
 		&cli.DurationFlag{Name: "join-timeout", Value: 2 * time.Minute, Usage: "sender wait for entire cohort, 5s..5m"},
-		&cli.DurationFlag{Name: "round-timeout", Value: 5 * time.Minute, Usage: "each probe/file deadline, 5s..30m"},
+		&cli.DurationFlag{Name: "round-timeout", Value: 5 * time.Minute, Usage: "requested file transfer deadline, 5s..30m"},
 		&cli.DurationFlag{Name: "duration", Value: 30 * time.Minute, Usage: "whole coordinated session deadline, 10s..30m"},
 		&cli.DurationFlag{Name: "request-timeout", Value: 2 * time.Second, Usage: "receiver mesh request deadline before source reassignment, 100ms..10s"},
 	}, Action: runAutoTransfer}
@@ -60,10 +57,6 @@ func runAutoTransfer(c *cli.Context) error {
 	}
 	if c.Args().Len() != 0 || c.Duration("duration") < 10*time.Second || c.Duration("duration") > 30*time.Minute || c.Duration("round-timeout") < 5*time.Second || c.Duration("round-timeout") > 30*time.Minute || c.Duration("join-timeout") < 5*time.Second || c.Duration("join-timeout") > 5*time.Minute || c.Int("receivers") < 1 || c.Int("receivers") > 20 || c.Duration("request-timeout") < 100*time.Millisecond || c.Duration("request-timeout") > 10*time.Second {
 		return errors.New("invalid auto-transfer limits; see --help")
-	}
-	small, large := c.Int("probe-small-bytes"), c.Int("probe-large-bytes")
-	if small < 64*1024 || small > 1024*1024 || large < 2*small || large > 8*1024*1024 {
-		return errors.New("invalid auto probe byte bounds; see --help")
 	}
 	if _, e := croc.ParseMultiUploadRate(c.String("max-upload-rate")); e != nil {
 		return e
@@ -174,60 +167,14 @@ func autoSend(ctx context.Context, c *cli.Context, code string) error {
 		}
 	}()
 	rate, _ := croc.ParseMultiUploadRate(c.String("max-upload-rate"))
-	small, large := autotransfer.ProbeSizes(int64(c.Int("probe-small-bytes")), int64(c.Int("probe-large-bytes")), n, rate)
-	preliminary := autotransfer.Preliminary(size, n, seeds, large)
-	if large == 0 {
-		preliminary = "probe_budget_exceeded"
-	}
-	decision := autotransfer.Decision{Mode: autotransfer.Native, Reason: preliminary}
-	dir, e := os.MkdirTemp("", "croc-auto-probe-")
-	if e != nil {
-		return e
-	}
-	defer os.RemoveAll(dir)
-	samples := []autotransfer.Sample{}
-	round := 0
-	probeStart := time.Now()
-	var modes []string
-	if preliminary == "" {
-		modes = []string{autotransfer.Native, autotransfer.Mesh}
-	}
-	for _, mode := range modes {
-		lengths := []int64{small, large}
-		for _, length := range lengths {
-			probe := filepath.Join(dir, "probe.bin")
-			data := make([]byte, length)
-			if _, e = rand.Read(data); e != nil {
-				return e
-			}
-			if e = os.WriteFile(probe, data, 0600); e != nil {
-				return e
-			}
-			clear(data)
-			hash, bytes, err := autoHash(ctx, probe)
-			if err != nil {
-				return err
-			}
-			round++
-			sample, err := autoRound(ctx, c, peers, round, mode, probe, hash, bytes, true)
-			if err != nil {
-				return err
-			}
-			samples = append(samples, sample)
-			autoStatus("probe", sample)
-		}
-	}
-	if preliminary == "" {
-		decision = autotransfer.Select(size, rate, n, samples)
-	}
+	decision := autotransfer.Select(size, rate, n, seeds)
 	autoStatus("selection", decision)
-	autoStatus("probe_seconds", time.Since(probeStart).Seconds())
 	current, e := os.Stat(file)
 	if e != nil || current.Size() != info.Size() || !current.ModTime().Equal(info.ModTime()) {
-		return errors.New("auto-transfer source changed during preflight")
+		return errors.New("auto-transfer source changed before transfer")
 	}
-	round++
-	result, e := autoRound(ctx, c, peers, round, decision.Mode, file, sha, size, false)
+	const round = 1
+	result, e := autoRound(ctx, c, peers, round, decision.Mode, file, sha, size)
 	if e != nil {
 		return e
 	}
@@ -288,7 +235,7 @@ func autoRunPeers(ctx context.Context, peers []*autotransfer.Peer, command autot
 	}
 	return autoReplies(ctx, peers, "DONE", command.Round, nil)
 }
-func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, round int, mode, file, sha string, size int64, probe bool) (autotransfer.Sample, error) {
+func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, round int, mode, file, sha string, size int64) (autotransfer.Sample, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Duration("round-timeout"))
 	defer cancel()
 	secret, e := croc.GenerateMultiCode()
@@ -312,36 +259,34 @@ func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, 
 		return autotransfer.Sample{}, e
 	}
 	defer child.stop()
-	if !probe {
-		progressCtx, stopProgress := context.WithCancel(ctx)
-		progressDone := make(chan struct{})
-		go func() {
-			defer close(progressDone)
-			ticker := time.NewTicker(time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-progressCtx.Done():
-					return
-				case <-ticker.C:
-					payload, _ := child.log.snapshot()
-					autoStatus("progress", struct {
-						Mode    string `json:"mode"`
-						Payload int64  `json:"sender_payload_bytes"`
-					}{mode, payload})
-				}
+	progressCtx, stopProgress := context.WithCancel(ctx)
+	progressDone := make(chan struct{})
+	go func() {
+		defer close(progressDone)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-progressCtx.Done():
+				return
+			case <-ticker.C:
+				payload, _ := child.log.snapshot()
+				autoStatus("progress", struct {
+					Mode    string `json:"mode"`
+					Payload int64  `json:"sender_payload_bytes"`
+				}{mode, payload})
 			}
-		}()
-		defer func() { stopProgress(); <-progressDone }()
-	}
+		}
+	}()
+	defer func() { stopProgress(); <-progressDone }()
 	if e = child.ready(ctx); e != nil {
 		return autotransfer.Sample{}, e
 	}
-	command := autotransfer.Message{Kind: "RUN", Round: round, Mode: mode, Secret: secret, Receivers: len(peers), Probe: probe, Name: filepath.Base(file), Bytes: size, SHA256: sha}
+	command := autotransfer.Message{Kind: "RUN", Round: round, Mode: mode, Secret: secret, Receivers: len(peers), Name: filepath.Base(file), Bytes: size, SHA256: sha}
 	sample := autotransfer.Sample{Mode: mode, Bytes: size, Arrival: "bounded sequential starts; no full-file preload"}
 	e = autoRunPeers(ctx, peers, command)
 	if e != nil {
-		return sample, errors.New("auto-transfer engine or integrity probe failed; session stopped")
+		return sample, errors.New("auto-transfer engine or file integrity check failed; session stopped")
 	}
 	sample.Seconds = time.Since(begin).Seconds()
 	if mode == autotransfer.Native {
@@ -378,7 +323,7 @@ func autoName(name string) bool {
 	return e == nil && normalized == name && name != "" && !strings.ContainsAny(name, "/\\") && len(name) <= 255 && key != ".croc-resume" && !strings.HasPrefix(key, ".croc-auto-")
 }
 func autoRunValid(m autotransfer.Message, round int) bool {
-	if m.Kind != "RUN" || m.Round != round || m.Receivers < 1 || m.Receivers > 20 || m.Bytes < 0 || m.Bytes > 2<<30 || !autoName(m.Name) || len(m.SHA256) != 64 {
+	if m.Kind != "RUN" || round != 1 || m.Round != round || m.Probe || m.Receivers < 1 || m.Receivers > 20 || m.Bytes < 0 || m.Bytes > 2<<30 || !autoName(m.Name) || len(m.SHA256) != 64 {
 		return false
 	}
 	h, e := hex.DecodeString(m.SHA256)
@@ -402,7 +347,7 @@ func autoRunValid(m autotransfer.Message, round int) bool {
 	if e != nil || len(b) != 32 || hex.EncodeToString(b) != m.Secret[3:] {
 		return false
 	}
-	return !m.Probe || (m.Name == "probe.bin" && m.Bytes >= 64*1024 && m.Bytes <= 8*1024*1024)
+	return true
 }
 func autoReceive(ctx context.Context, c *cli.Context, code string) error {
 	if e := os.MkdirAll(c.String("out"), 0700); e != nil {
@@ -418,7 +363,7 @@ func autoReceive(ctx context.Context, c *cli.Context, code string) error {
 		return e
 	}
 	defer p.Close()
-	fmt.Fprintln(os.Stdout, "Auto transfer admitted; waiting for measured selection")
+	fmt.Fprintln(os.Stdout, "Auto transfer admitted; waiting for file transfer")
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	messages := make(chan autotransfer.Message, 1)
@@ -440,50 +385,41 @@ func autoReceive(ctx context.Context, c *cli.Context, code string) error {
 		}
 	}()
 	defer func() { cancel(); p.Close(); <-readerDone }()
-	for round := 1; round <= 5; round++ {
-		var m autotransfer.Message
-		select {
-		case m = <-messages:
-		case <-ctx.Done():
-			return errors.New("auto-transfer authority disconnected")
-		}
-		if !autoRunValid(m, round) {
+	var m autotransfer.Message
+	select {
+	case m = <-messages:
+	case <-ctx.Done():
+		return errors.New("auto-transfer authority disconnected")
+	}
+	if !autoRunValid(m, 1) {
+		return autotransfer.ErrProtocol
+	}
+	fmt.Fprintln(os.Stdout, "Auto receiving via", m.Mode)
+	if e = autoReceiveRound(ctx, c, p, m, messages, root); e != nil {
+		return e
+	}
+	select {
+	case finish := <-messages:
+		if finish.Kind != "FINISH" || finish.Round != 1 {
 			return autotransfer.ErrProtocol
 		}
-		if !m.Probe {
-			fmt.Fprintln(os.Stdout, "Auto receiving via", m.Mode)
-		}
-		if e = autoReceiveRound(ctx, c, p, m, messages, root); e != nil {
-			return e
-		}
-		if !m.Probe {
-			select {
-			case finish := <-messages:
-				if finish.Kind != "FINISH" || finish.Round != round {
-					return autotransfer.ErrProtocol
-				}
-			case <-ctx.Done():
-				return errors.New("auto-transfer authority disconnected")
-			}
-			if e = p.Send(autotransfer.Message{Kind: "FINISHED", Round: round, Success: true}); e != nil {
-				return e
-			}
-			fmt.Fprintln(os.Stdout, "Auto file verified and published (SHA256 matched)")
-			return nil
-		}
+	case <-ctx.Done():
+		return errors.New("auto-transfer authority disconnected")
 	}
-	return autotransfer.ErrProtocol
+	if e = p.Send(autotransfer.Message{Kind: "FINISHED", Round: 1, Success: true}); e != nil {
+		return e
+	}
+	fmt.Fprintln(os.Stdout, "Auto file verified and published (SHA256 matched)")
+	return nil
 }
 func autoReceiveRound(ctx context.Context, c *cli.Context, p *autotransfer.Peer, m autotransfer.Message, messages <-chan autotransfer.Message, root *receivefs.Root) error {
 	ctx, cancel := context.WithTimeout(ctx, c.Duration("round-timeout"))
 	defer cancel()
-	if !m.Probe {
-		if _, e := root.Lstat(m.Name); !errors.Is(e, os.ErrNotExist) {
-			return errors.New("auto-transfer destination exists or cannot be checked")
-		}
-		if ok, e := root.CanPublishNew("."); e != nil || !ok {
-			return errors.New("auto-transfer destination cannot publish without replacement")
-		}
+	if _, e := root.Lstat(m.Name); !errors.Is(e, os.ErrNotExist) {
+		return errors.New("auto-transfer destination exists or cannot be checked")
+	}
+	if ok, e := root.CanPublishNew("."); e != nil || !ok {
+		return errors.New("auto-transfer destination cannot publish without replacement")
 	}
 	dir, e := os.MkdirTemp("", "croc-auto-receive-")
 	if e != nil {
@@ -545,7 +481,7 @@ func autoReceiveRound(ctx context.Context, c *cli.Context, p *autotransfer.Peer,
 	}
 	sha, size, err := autoHash(ctx, filepath.Join(dir, m.Name))
 	verified = verified && err == nil && sha == m.SHA256 && size == m.Bytes
-	if verified && !m.Probe {
+	if verified {
 		err = autoPublish(ctx, root, filepath.Join(dir, m.Name), m.Name, m.SHA256)
 		verified = err == nil
 	}

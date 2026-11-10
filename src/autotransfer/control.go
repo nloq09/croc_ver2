@@ -18,10 +18,10 @@ import (
 
 const Version = 1
 
-var ErrProtocol = errors.New("auto-transfer authenticated preflight rejected")
+var ErrProtocol = errors.New("auto-transfer authenticated plan rejected")
 
 // Message stays inside an existing PAKE-confirmed, replay-protected Session.
-// Secrets are fresh per trial and must never be emitted in aggregate status.
+// Secrets are fresh per file session and never emitted in aggregate status.
 type Message struct {
 	Version    int    `json:"version"`
 	Kind       string `json:"kind"`
@@ -31,7 +31,7 @@ type Message struct {
 	Secret     string `json:"secret,omitempty"`
 	Receivers  int    `json:"receivers,omitempty"`
 	ChunkStart int    `json:"chunk_start,omitempty"`
-	Probe      bool   `json:"probe,omitempty"`
+	Probe      bool   `json:"probe,omitempty"` // legacy plans are decoded only to reject them
 	Name       string `json:"name,omitempty"`
 	Bytes      int64  `json:"bytes,omitempty"`
 	SHA256     string `json:"sha256,omitempty"`

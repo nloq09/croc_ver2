@@ -112,7 +112,7 @@ costs prefer peers to preserve sender offload. Both legacy and large schedulers
 use this policy. An independent start derived from
 the authenticated sender channel avoids making every standalone receiver begin
 at chunk zero. `auto-transfer` instead assigns evenly spaced cohort starts for
-both probes and the selected file. This is a soft ordering preference: it does
+the requested file, without separate probe transfers. This is a soft ordering preference: it does
 not reserve chunks, wait for another receiver, or prevent source fallback.
 Source and peer chunk wire frames are unchanged. Large schedulers still scan at
 most 512 candidates per pick (except the bounded last-two-chunk endgame), but
@@ -158,7 +158,8 @@ hardware/filesystem stalls are not claimed to be interruptible network deadlines
 
 Scheduler counters include `VerifiedSpeedSamples`, `SpeedProbes`,
 `SenderRequests` and `PeerRequests`. `SpeedProbes` counts initial/idle real-chunk
-trials; it does not represent extra synthetic files or preflight engine probes.
+trials; it does not represent extra synthetic files. `auto-transfer` also no
+longer runs separate preflight engine probes.
 No remote peer identities or per-channel timing material are emitted.
 
 `bytes_from_sender` and `bytes_from_peers` count only newly verified unique file

@@ -91,7 +91,7 @@ jobs:
         run: python -B scripts/multi_ops_e2e.py --binary artifacts/croc --old artifacts/frozen --previous artifacts/phase04 --output artifacts/ops.json
       - name: Mesh foundation and actual pre-mesh capability rejection
         run: python -B scripts/mesh_e2e.py --binary artifacts/croc --previous artifacts/phase05 --output artifacts/mesh-compat.json
-      - name: Historical phase03 seeder and current receiver interop
+      - name: Group room rejects historical phase03 client
         run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc --previous artifacts/mesh03 --interop-only --output artifacts/mesh-interop.json
       - name: Validate existing container and secret-file deployment
         run: |

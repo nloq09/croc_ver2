@@ -1,4 +1,4 @@
-"""Opt-in small live check of client coordination on an existing public croc relay."""
+"""Opt-in live check. The selected public relay must support group rooms."""
 import argparse
 import hashlib
 import json
@@ -69,6 +69,9 @@ def main():
             sha = hashlib.sha256(payload.read_bytes()).hexdigest()
             verified = all(hashlib.sha256((root/f'r{i}'/'payload.bin').read_bytes()).hexdigest() == sha and 'Auto file verified' in text(f'r{i}') for i in range(count))
             rows = [json.loads(line[len('auto_transfer '):]) for line in text('sender').splitlines() if line.startswith('auto_transfer ')]
+            expected = 'mesh' if args.mesh else 'native'
+            if next((row['value']['mode'] for row in rows if row['event'] == 'selection'), None) != expected:
+                raise RuntimeError('automatic transfer selected an unexpected mode')
             result.update(success=verified, sha256=sha, transfer_and_shutdown_seconds=time.monotonic()-began, events=rows)
         except Exception as err:
             result.update(success=False, reason=str(err))

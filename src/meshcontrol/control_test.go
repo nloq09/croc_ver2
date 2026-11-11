@@ -230,7 +230,7 @@ func testAuthority(t *testing.T) *Coordinator {
 func TestAdmissionForgeryReplayExpiryCollisionAndCapacity(t *testing.T) {
 	a := testAuthority(t)
 	channel := strings.Repeat("a", 64)
-	g, e := a.issue(channel, true)
+	g, e := a.issue(channel, true, 0)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -260,11 +260,11 @@ func TestAdmissionForgeryReplayExpiryCollisionAndCapacity(t *testing.T) {
 		}
 		return randomID(size)
 	}
-	if _, e = a.issue(channel, false); e == nil {
+	if _, e = a.issue(channel, false, 0); e == nil {
 		t.Fatal("peer ID collision")
 	}
 	a.newID = randomID
-	expired, e := a.issue(channel, false)
+	expired, e := a.issue(channel, false, 0)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -275,7 +275,7 @@ func TestAdmissionForgeryReplayExpiryCollisionAndCapacity(t *testing.T) {
 	}
 	a.now = time.Now
 	for len(a.peers) < a.config.MaxPeers {
-		next, e := a.issue(channel, false)
+		next, e := a.issue(channel, false, 0)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -283,15 +283,15 @@ func TestAdmissionForgeryReplayExpiryCollisionAndCapacity(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if _, e = a.issue(channel, false); !errors.Is(e, ErrCapacity) {
+	if _, e = a.issue(channel, false, 0); !errors.Is(e, ErrCapacity) {
 		t.Fatal("capacity", e)
 	}
 }
 func TestOfferSignatureIsolationExpiryAndBinding(t *testing.T) {
 	a := testAuthority(t)
 	now := time.Now()
-	p := Peer{strings.Repeat("1", 32), false, now.Add(time.Minute).UnixMilli()}
-	q := Peer{strings.Repeat("2", 32), true, p.Expires}
+	p := Peer{strings.Repeat("1", 32), false, now.Add(time.Minute).UnixMilli(), 0}
+	q := Peer{strings.Repeat("2", 32), true, p.Expires, 0}
 	ticket := Ticket{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Session: strings.Repeat("a", 64), A: p, B: q, Expires: now.Add(20 * time.Second).UnixMilli()}
 	offer := Offer{ticket, ed25519.Sign(a.private, ticketBytes(ticket)), make([]byte, 32)}
 	if e := verifyOffer(offer, a.public, a.swarm, a.manifestDigest, p, now); e != nil {
@@ -311,7 +311,7 @@ func TestOfferSignatureIsolationExpiryAndBinding(t *testing.T) {
 	if verifyOffer(offer, a.public, other, a.manifestDigest, p, now) == nil {
 		t.Fatal("other swarm accepted")
 	}
-	if verifyOffer(offer, a.public, a.swarm, a.manifestDigest, Peer{strings.Repeat("3", 32), false, p.Expires}, now) == nil {
+	if verifyOffer(offer, a.public, a.swarm, a.manifestDigest, Peer{strings.Repeat("3", 32), false, p.Expires, 0}, now) == nil {
 		t.Fatal("third party accepted ticket")
 	}
 }

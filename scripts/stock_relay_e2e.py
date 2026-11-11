@@ -1,4 +1,4 @@
-"""Build an immutable pre-multi croc relay and exercise current client coordination."""
+"""Verify that an unmodified relay supports legacy transfers and rejects group mode."""
 import argparse
 import hashlib
 import json

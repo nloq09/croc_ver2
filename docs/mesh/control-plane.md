@@ -1,8 +1,8 @@
 # Sender-authorized mesh control plane (phase02)
 
-Current CLI commands use client-owned allocation on ordinary stock croc rooms.
+Current CLI commands route encrypted streams in a shared group room.
 This phase report describes the historical extended-relay backend. See
-[current protocol and limits](stock-relay.md).
+[current room setup](README.md).
 
 This is an opt-in, relay-only control plane. It discovers authorized peers and
 establishes actual pairwise encrypted sessions for heartbeat and metadata. It

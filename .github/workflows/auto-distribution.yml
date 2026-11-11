@@ -29,12 +29,12 @@ jobs:
         with:
           python-version: '3.14'
       - name: Authenticated selection, chunk spreading, measured source speed and fallback races
-        run: go test -race -timeout 90s ./src/relayrooms ./src/autotransfer ./src/cli ./src/meshcontrol ./src/meshexchange -run 'Test(ClientRooms|ClientRelay|Auto|SchedulerSpeed|SchedulerChunkSpreading|SchedulerSpread|ColdCohort|MeshSpeed|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
+        run: go test -race -timeout 90s ./src/tcp ./src/relayrooms ./src/autotransfer ./src/cli ./src/meshcontrol ./src/meshexchange -run 'Test(RelayGroup|ClientRooms|ClientRelay|Auto|SchedulerSpeed|SchedulerChunkSpreading|SchedulerSpread|ColdCohort|MeshSpeed|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
       - name: Build independent automatic endpoints
         run: go build -o croc-auto.exe .
-      - name: Probe-free native and mesh decisions with one file round and final SHA256
+      - name: One relay room and one connection per endpoint with final SHA256
         run: python -B scripts/auto_transfer_e2e.py --binary croc-auto.exe --output artifacts/auto-selection.json
-      - name: Unmodified stock relay with client-owned native and mesh coordination
+      - name: Stock relay compatibility for regular transfers and group rejection
         run: python -B scripts/stock_relay_e2e.py --binary croc-auto.exe --output artifacts/stock-relay.json
       - uses: actions/upload-artifact@v7
         if: always()

@@ -177,11 +177,11 @@ func TestAutoInvitationAndFlagGuards(t *testing.T) {
 	}
 }
 func TestAutoAuthenticatedPlanBoundsAndReplay(t *testing.T) {
-	m := autotransfer.Message{Kind: "RUN", Round: 1, Mode: autotransfer.Native, Secret: "m1-" + strings.Repeat("a", 64), Name: "payload.bin", Bytes: 123, SHA256: strings.Repeat("a", 64), Receivers: 3}
+	m := autotransfer.Message{Kind: "RUN", Round: 1, Mode: autotransfer.Native, Secret: "m4-" + strings.Repeat("a", 64), Name: "payload.bin", Bytes: 123, SHA256: strings.Repeat("a", 64), Receivers: 3}
 	if !autoRunValid(m, 1) || autoRunValid(m, 2) {
 		t.Fatal("round sequence binding")
 	}
-	for _, change := range []func(*autotransfer.Message){func(m *autotransfer.Message) { m.Name = "../escape" }, func(m *autotransfer.Message) { m.Name = ".croc-resume" }, func(m *autotransfer.Message) { m.SHA256 = "invalid" }, func(m *autotransfer.Message) { m.Bytes = 2<<30 + 1 }, func(m *autotransfer.Message) { m.Mode = autotransfer.Mesh }, func(m *autotransfer.Message) { m.Probe = true; m.Name = "probe.bin"; m.Bytes = 9 << 20 }} {
+	for _, change := range []func(*autotransfer.Message){func(m *autotransfer.Message) { m.Name = "../escape" }, func(m *autotransfer.Message) { m.Name = ".croc-resume" }, func(m *autotransfer.Message) { m.SHA256 = "invalid" }, func(m *autotransfer.Message) { m.Bytes = 2<<30 + 1 }, func(m *autotransfer.Message) { m.Mode = "invalid" }, func(m *autotransfer.Message) { m.Secret = "m1-" + strings.Repeat("a", 64) }, func(m *autotransfer.Message) { m.Probe = true; m.Name = "probe.bin"; m.Bytes = 9 << 20 }} {
 		bad := m
 		change(&bad)
 		if autoRunValid(bad, 1) {
@@ -201,7 +201,7 @@ func TestAutoChunkStartPlanBounds(t *testing.T) {
 			t.Fatal("out-of-manifest start accepted", start)
 		}
 	}
-	m.Mode, m.Secret, m.ChunkStart = autotransfer.Native, "m1-"+strings.Repeat("a", 64), 1
+	m.Mode, m.Secret, m.ChunkStart = autotransfer.Native, "m4-"+strings.Repeat("a", 64), 1
 	if autoRunValid(m, 1) {
 		t.Fatal("mesh ordering leaked into native plan")
 	}

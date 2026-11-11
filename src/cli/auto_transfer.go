@@ -21,10 +21,11 @@ import (
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/receivefs"
+	"github.com/schollz/croc/v11/src/tcp"
 )
 
 func autoTransferCommand() *cli.Command {
-	return &cli.Command{Name: "auto-transfer", Usage: "experimental probe-free native/mesh selection over stock croc relay rooms", Flags: []cli.Flag{
+	return &cli.Command{Name: "auto-transfer", Usage: "select source-only or mesh delivery, sharing one room on upgraded relays", Flags: []cli.Flag{
 		&cli.StringFlag{Name: "listen", Usage: "sender: one regular file, at most 2 GiB"},
 		&cli.IntFlag{Name: "receivers", Value: 2, Usage: "sender: exact cohort to await, 1..20"},
 		&cli.StringFlag{Name: "out", Value: ".", Usage: "receiver: destination; existing files are never replaced"},
@@ -184,7 +185,7 @@ func autoSend(ctx context.Context, c *cli.Context, code string) error {
 		return errors.New("auto-transfer source changed before transfer")
 	}
 	const round = 1
-	result, e := autoRound(ctx, c, peers, round, decision.Mode, file, sha, size)
+	result, e := autoRound(ctx, c, l.Group(), peers, round, decision.Mode, file, sha, size)
 	if e != nil {
 		return e
 	}
@@ -199,8 +200,7 @@ func autoSend(ctx context.Context, c *cli.Context, code string) error {
 	return e
 }
 
-// Stock relays need not propagate a socket close promptly to its partner.
-// Send a bounded, authenticated terminal message before closing the group.
+// Report session failure before closing the shared relay connection.
 func autoAbort(peers []*autotransfer.Peer) {
 	var wg sync.WaitGroup
 	for _, p := range peers {
@@ -263,30 +263,19 @@ func autoRunPeers(ctx context.Context, peers []*autotransfer.Peer, command autot
 	}
 	return autoReplies(ctx, peers, "DONE", command.Round, nil)
 }
-func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, round int, mode, file, sha string, size int64) (autotransfer.Sample, error) {
+func autoRound(ctx context.Context, c *cli.Context, group *tcp.Group, peers []*autotransfer.Peer, round int, mode, file, sha string, size int64) (autotransfer.Sample, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Duration("round-timeout"))
 	defer cancel()
-	secret, e := croc.GenerateMultiCode()
-	if mode == autotransfer.Mesh {
-		secret, e = meshcontrol.NewScaleInvitation()
-	}
+	secret, e := meshcontrol.NewScaleInvitation()
 	if e != nil {
 		return autotransfer.Sample{}, e
 	}
 	n := strconv.Itoa(len(peers))
 	duration := c.Duration("round-timeout").String()
-	var args []string
-	if mode == autotransfer.Mesh {
-		args = []string{"mesh-transfer", "--scalable", "--listen", file, "--max-peers", n, "--max-upload-rate", c.String("max-upload-rate"), "--duration", duration, "--request-timeout", "10s", "--peer-grace", "0s"}
-	} else {
-		args = []string{"--client-relay", "--yes", "--ignore-stdin", "--disable-clipboard", "--no-compress", "send", "--multi", "--multi-resume", "--max-receivers", n, "--multi-until", n, "--multi-duration", duration, "--max-upload-rate", c.String("max-upload-rate"), "--transport", "relay", file}
-	}
+	args := []string{"mesh-transfer", "--scalable", "--listen", file, "--max-peers", n, "--max-upload-rate", c.String("max-upload-rate"), "--duration", duration, "--request-timeout", "10s", "--peer-grace", "0s"}
 	begin := time.Now()
-	child, e := startAutoChild(ctx, c.String("relay"), determinePass(c), secret, args)
-	if e != nil {
-		return autotransfer.Sample{}, e
-	}
-	defer child.stop()
+	engine := startAutoEngine(ctx, group, secret, args)
+	defer engine.stop()
 	progressCtx, stopProgress := context.WithCancel(ctx)
 	progressDone := make(chan struct{})
 	go func() {
@@ -298,17 +287,17 @@ func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, 
 			case <-progressCtx.Done():
 				return
 			case <-ticker.C:
-				payload, _ := child.log.snapshot()
+				stats := engine.log.snapshot()
 				autoStatus("progress", struct {
 					Mode    string `json:"mode"`
 					Payload int64  `json:"sender_payload_bytes"`
-				}{mode, payload})
+				}{mode, stats.PayloadBytesSent})
 			}
 		}
 	}()
 	defer func() { stopProgress(); <-progressDone }()
-	if e = child.ready(ctx); e != nil {
-		return autotransfer.Sample{}, e
+	if e = engine.wait(ctx, engine.log.ready); e != nil {
+		return autotransfer.Sample{}, fmt.Errorf("auto-transfer sender engine: %w", e)
 	}
 	command := autotransfer.Message{Kind: "RUN", Round: round, Mode: mode, Secret: secret, Receivers: len(peers), Name: filepath.Base(file), Bytes: size, SHA256: sha}
 	sample := autotransfer.Sample{Mode: mode, Bytes: size, Arrival: "bounded sequential starts; no full-file preload"}
@@ -317,23 +306,8 @@ func autoRound(ctx context.Context, c *cli.Context, peers []*autotransfer.Peer, 
 		return sample, errors.New("auto-transfer engine or file integrity check failed; session stopped")
 	}
 	sample.Seconds = time.Since(begin).Seconds()
-	if mode == autotransfer.Native {
-		select {
-		case <-child.done:
-			if child.err != nil {
-				return sample, errors.New("auto-transfer native sender failed")
-			}
-		case <-ctx.Done():
-			return sample, ctx.Err()
-		}
-	} else {
-		select {
-		case <-time.After(250 * time.Millisecond):
-		case <-ctx.Done():
-			return sample, ctx.Err()
-		}
-	}
-	sample.SenderBytes, _ = child.log.snapshot()
+	engine.stop()
+	sample.SenderBytes = engine.log.snapshot().PayloadBytesSent
 	for _, p := range peers {
 		if p.Send(autotransfer.Message{Kind: "STOP", Round: round}) != nil {
 			return sample, autotransfer.ErrProtocol
@@ -358,17 +332,14 @@ func autoRunValid(m autotransfer.Message, round int) bool {
 	if e != nil || len(h) != 32 || hex.EncodeToString(h) != m.SHA256 {
 		return false
 	}
-	prefix := "m1-"
-	if m.Mode == autotransfer.Mesh {
-		prefix = "m4-"
-	} else if m.Mode != autotransfer.Native {
+	if m.Mode != autotransfer.Native && m.Mode != autotransfer.Mesh {
 		return false
 	}
 	chunks := (m.Bytes + mesh.ChunkSize - 1) / mesh.ChunkSize
 	if m.ChunkStart < 0 || int64(m.ChunkStart) >= max(int64(1), chunks) || m.Mode == autotransfer.Native && m.ChunkStart != 0 {
 		return false
 	}
-	if len(m.Secret) != 67 || !strings.HasPrefix(m.Secret, prefix) {
+	if len(m.Secret) != 67 || !strings.HasPrefix(m.Secret, "m4-") {
 		return false
 	}
 	b, e := hex.DecodeString(m.Secret[3:])
@@ -458,66 +429,32 @@ func autoReceiveRound(ctx context.Context, c *cli.Context, p *autotransfer.Peer,
 		return e
 	}
 	defer os.RemoveAll(dir)
-	var args []string
-	if m.Mode == autotransfer.Mesh {
-		rate := c.String("max-upload-rate")
-		if !c.IsSet("max-upload-rate") {
-			rate = "1MiB/s"
-		}
-		args = []string{"mesh-transfer", "--scalable", "--out", dir, "--max-peers", strconv.Itoa(m.Receivers), "--duration", c.Duration("round-timeout").String(), "--peer-grace", "0s", "--max-upload-rate", rate, "--request-timeout", c.Duration("request-timeout").String()}
-		args = append(args, "--chunk-start", strconv.Itoa(m.ChunkStart))
-		if c.Bool("seed") {
-			args = append(args, "--seed")
-		}
-	} else {
-		args = []string{"--client-relay", "--yes", "--ignore-stdin", "--disable-clipboard", "--no-compress", "--out", dir}
+	rate := c.String("max-upload-rate")
+	if !c.IsSet("max-upload-rate") {
+		rate = "1MiB/s"
 	}
-	child, e := startAutoChild(ctx, c.String("relay"), determinePass(c), m.Secret, args)
-	if e != nil {
-		return e
+	args := []string{"mesh-transfer", "--scalable", "--out", dir, "--max-peers", strconv.Itoa(m.Receivers), "--duration", c.Duration("round-timeout").String(), "--peer-grace", "0s", "--max-upload-rate", rate, "--request-timeout", c.Duration("request-timeout").String(), "--chunk-start", strconv.Itoa(m.ChunkStart)}
+	if m.Mode == autotransfer.Mesh && c.Bool("seed") {
+		args = append(args, "--seed")
 	}
-	defer child.stop()
-	if m.Mode == autotransfer.Mesh {
-		select {
-		case <-child.log.admitted:
-		case <-child.done:
-			return child.log.admissionError()
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	engine := startAutoEngine(ctx, p.Group, m.Secret, args)
+	defer engine.stop()
+	if e = engine.wait(ctx, engine.log.admitted); e != nil {
+		return fmt.Errorf("auto-transfer group admission failed: %w", e)
 	}
 	if e = p.Send(autotransfer.Message{Kind: "STARTED", Round: m.Round, Success: true}); e != nil {
 		return e
 	}
-	verified := false
-	if m.Mode == autotransfer.Mesh {
-		select {
-		case <-child.log.verified:
-			verified = true
-		case <-child.done:
-			select {
-			case <-child.log.verified:
-				verified = true
-			default:
-			}
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	} else {
-		select {
-		case <-child.done:
-			verified = child.err == nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	if e = engine.wait(ctx, engine.log.verified); e != nil {
+		return fmt.Errorf("auto-transfer file engine: %w", e)
 	}
 	sha, size, err := autoHash(ctx, filepath.Join(dir, m.Name))
-	verified = verified && err == nil && sha == m.SHA256 && size == m.Bytes
+	verified := err == nil && sha == m.SHA256 && size == m.Bytes
 	if verified {
 		err = autoPublish(ctx, root, filepath.Join(dir, m.Name), m.Name, m.SHA256)
 		verified = err == nil
 	}
-	_, stats := child.log.snapshot()
+	stats := engine.log.snapshot()
 	if e = p.Send(autotransfer.Message{Kind: "DONE", Round: m.Round, Success: verified, PeerBytes: stats.PayloadBytesSent}); e != nil {
 		return e
 	}
@@ -532,8 +469,8 @@ func autoReceiveRound(ctx context.Context, c *cli.Context, p *autotransfer.Peer,
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	child.stop()
-	_, stats = child.log.snapshot()
+	engine.stop()
+	stats = engine.log.snapshot()
 	if e = p.Send(autotransfer.Message{Kind: "STOPPED", Round: m.Round, Success: true, PeerBytes: stats.PayloadBytesSent}); e != nil {
 		return e
 	}

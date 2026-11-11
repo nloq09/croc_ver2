@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/pakekey"
 	"github.com/schollz/croc/v11/src/relayrooms"
@@ -71,6 +73,10 @@ type Options struct {
 	ContinuePeers bool
 	// ClientRelay uses only ordinary two-party rooms on unmodified croc relays.
 	ClientRelay bool
+	// GroupRelay creates or joins a relay group. Group borrows an existing
+	// member connection, as used when auto-transfer starts its file engine.
+	GroupRelay bool
+	Group      *tcp.Group
 }
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
@@ -93,6 +99,7 @@ type Peer struct {
 	ID      string `json:"id"`
 	Seed    bool   `json:"seed"`
 	Expires int64  `json:"expires"`
+	Route   uint32 `json:"route,omitempty"`
 }
 type Grant struct {
 	Version    int          `json:"version"`
@@ -163,7 +170,7 @@ type controlPeer struct {
 type pairRecord struct{ offer Offer }
 
 // Coordinator is the sender authority for one trusted immutable phase01
-// manifest. The relay only allocates opaque rooms; it cannot sign admissions.
+// manifest. It signs admissions and pair tickets independently of the relay.
 // Up to10 chunk peers (5 control-only),10 pending and100 total join attempts.
 type Coordinator struct {
 	mu             sync.Mutex
@@ -189,7 +196,7 @@ type Coordinator struct {
 
 func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coordinator, error) {
 	cfg, e := o.Config.defaults()
-	if e != nil || trusted == nil || o.Relay == "" {
+	if e != nil || trusted == nil || (o.Relay == "" && o.Group == nil) {
 		return nil, ErrProtocol
 	}
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
@@ -215,7 +222,14 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var parent relayrooms.Parent
-	if o.ClientRelay {
+	if o.Group != nil {
+		if o.Group.ID() != tcp.GroupOwner {
+			cancel()
+			return nil, ErrProtocol
+		}
+	} else if o.GroupRelay {
+		o.Group, e = tcp.CreateGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
+	} else if o.ClientRelay {
 		parent, e = relayrooms.Listen(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
 	} else {
 		parent, e = tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
@@ -223,7 +237,7 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	if e != nil {
 		cancel()
 		clear(priv)
-		return nil, fmt.Errorf("%w: relay allocation unavailable; check password, protocol and capacity", ErrAdmission)
+		return nil, fmt.Errorf("%w: relay allocation unavailable: %w", ErrAdmission, e)
 	}
 	m := trusted.Snapshot()
 	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, parent: parent, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}
@@ -236,7 +250,12 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	return a, nil
 }
 func (a *Coordinator) Close() {
-	a.closeOnce.Do(func() { a.cancel(); a.parent.Close() })
+	a.closeOnce.Do(func() {
+		a.cancel()
+		if a.parent != nil {
+			a.parent.Close()
+		}
+	})
 	a.wg.Wait()
 }
 func (a *Coordinator) Members() []Peer { a.mu.Lock(); defer a.mu.Unlock(); return a.snapshotLocked() }
@@ -292,7 +311,17 @@ func (a *Coordinator) acceptLoop(parent string) {
 	defer a.wg.Done()
 	slots := make(chan struct{}, a.config.MaxPending)
 	for {
-		nonce, e := a.parent.Next()
+		var nonce string
+		var wire *comm.Comm
+		var member uint32
+		var e error
+		if a.options.Group != nil {
+			var token [32]byte
+			wire, member, token, e = a.options.Group.Accept(a.ctx, tcp.GroupMesh, 0, [32]byte{})
+			nonce = hex.EncodeToString(token[:])
+		} else {
+			nonce, e = a.parent.Next()
+		}
 		if e != nil {
 			a.cancel()
 			return
@@ -303,8 +332,15 @@ func (a *Coordinator) acceptLoop(parent string) {
 			a.attempts++
 		}
 		a.mu.Unlock()
+		reject := func() {
+			if wire != nil {
+				wire.Close()
+			} else {
+				_ = a.parent.Release(nonce)
+			}
+		}
 		if !allowed {
-			_ = a.parent.Release(nonce)
+			reject()
 			continue
 		}
 		select {
@@ -313,22 +349,34 @@ func (a *Coordinator) acceptLoop(parent string) {
 				var once sync.Once
 				release := func() { once.Do(func() { <-slots }) }
 				defer release()
-				a.serve(parent, nonce, release)
+				a.serve(parent, nonce, member, wire, release)
 			})
 		default:
-			_ = a.parent.Release(nonce)
+			reject()
 		}
 	}
 }
 
 // issue/activate are called only after authenticated HELLO. A grant is signed,
 // single-use, channel-bound and held in the bounded pending table until ack.
-func (a *Coordinator) issue(channel string, seed bool) (Grant, error) {
+func (a *Coordinator) issue(channel string, seed bool, route uint32) (Grant, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.prunePendingLocked()
 	if len(a.peers)+len(a.pending) >= a.config.MaxPeers || len(a.pending) >= a.config.MaxPending {
 		return Grant{}, ErrCapacity
+	}
+	if route != 0 {
+		for _, peer := range a.peers {
+			if peer.peer.Route == route {
+				return Grant{}, ErrAdmission
+			}
+		}
+		for _, grant := range a.pending {
+			if grant.Peer.Route == route {
+				return Grant{}, ErrAdmission
+			}
+		}
 	}
 	id := ""
 	for range 4 {
@@ -359,7 +407,7 @@ func (a *Coordinator) issue(channel string, seed bool) (Grant, error) {
 		return Grant{}, ErrAdmission
 	}
 	now := a.now()
-	g := Grant{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Peer: Peer{id, seed, now.Add(a.config.LeaseTTL).UnixMilli()}, Token: token, Channel: channel, Expires: now.Add(a.config.HandshakeTimeout).UnixMilli()}
+	g := Grant{Version: Version, Swarm: a.swarm, Digest: a.manifestDigest, Peer: Peer{ID: id, Seed: seed, Expires: now.Add(a.config.LeaseTTL).UnixMilli(), Route: route}, Token: token, Channel: channel, Expires: now.Add(a.config.HandshakeTimeout).UnixMilli()}
 	g.Capability = chunkCapability(a.options.Chunks)
 	g.Signature = ed25519.Sign(a.private, grantBytes(g))
 	a.pending[token] = g
@@ -496,15 +544,18 @@ func (a *Coordinator) remove(p *controlPeer) {
 		a.enqueueLocked(other, Control{Kind: "PEER_LEAVE", Member: &p.peer})
 	}
 }
-func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
-	defer a.parent.Release(nonce)
+func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, releasePending func()) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
-	authCtx, authCancel := context.WithTimeout(ctx, a.config.HandshakeTimeout)
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(authCtx, a.options.Relay, a.options.Password, admissionRoom(nonce), a.config.HandshakeTimeout)
-	authCancel()
-	if e != nil {
-		return
+	if a.parent != nil {
+		defer a.parent.Release(nonce)
+		authCtx, authCancel := context.WithTimeout(ctx, a.config.HandshakeTimeout)
+		var e error
+		c, _, _, _, e = tcp.ConnectToTCPServerControlContext(authCtx, a.options.Relay, a.options.Password, admissionRoom(nonce), a.config.HandshakeTimeout)
+		authCancel()
+		if e != nil {
+			return
+		}
 	}
 	secret, binding := admissionMaterial(a.options.Invitation, parent, nonce)
 	s, e := Handshake(ctx, c, secret, 1, pakekey.PurposeMeshAdmission, binding, a.config.HandshakeTimeout)
@@ -521,7 +572,7 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		_ = s.Send(Control{Kind: "ERROR", Version: Version, Capability: chunkCapability(a.options.Chunks)})
 		return
 	}
-	g, e := a.issue(s.ChannelID(), hello.Seed)
+	g, e := a.issue(s.ChannelID(), hello.Seed, member)
 	if e != nil {
 		_ = s.Send(Control{Kind: "ERROR", Version: Version})
 		return
@@ -540,7 +591,12 @@ func (a *Coordinator) serve(parent, nonce string, releasePending func()) {
 		return
 	}
 	defer a.remove(p)
-	if e = a.parent.Activate(nonce); e != nil {
+	if a.options.Group != nil {
+		e = a.options.Group.Allow(ctx, member)
+	} else {
+		e = a.parent.Activate(nonce)
+	}
+	if e != nil {
 		return
 	}
 	if s.Send(Control{Kind: "HELLO", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Member: &p.peer}) != nil {

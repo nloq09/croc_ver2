@@ -9,7 +9,7 @@ import (
 func TestPairSecretsOnlyReachTheirTwoPeersAndOfferReplay(t *testing.T) {
 	a := testAuthority(t)
 	for range 3 {
-		g, e := a.issue("allocation", false)
+		g, e := a.issue("allocation", false, 0)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -68,11 +68,11 @@ func TestPairSecretsOnlyReachTheirTwoPeersAndOfferReplay(t *testing.T) {
 func TestPendingGrantTTLAndLimits(t *testing.T) {
 	a := testAuthority(t)
 	a.config.MaxPending = 1
-	g, e := a.issue("allocation", false)
+	g, e := a.issue("allocation", false, 0)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = a.issue("allocation", false); e == nil {
+	if _, e = a.issue("allocation", false, 0); e == nil {
 		t.Fatal("pending quota bypass")
 	}
 	future := time.UnixMilli(g.Expires + 1)
@@ -81,7 +81,7 @@ func TestPendingGrantTTLAndLimits(t *testing.T) {
 	if len(a.pending) != 0 {
 		t.Fatal("expired pending grant retained")
 	}
-	if _, e = a.issue("allocation", false); e != nil {
+	if _, e = a.issue("allocation", false, 0); e != nil {
 		t.Fatal("expired admission did not free quota", e)
 	}
 }

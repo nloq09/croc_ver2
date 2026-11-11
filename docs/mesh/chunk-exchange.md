@@ -1,9 +1,8 @@
 # Verified peer chunk exchange v1
 
-Current `mesh-transfer` uses client-owned allocation on stock croc relay rooms.
-This phase report's relay-upgrade requirements describe the historical backend;
-signed grants, peer tickets and chunk verification are retained. See
-[current relay compatibility and limits](stock-relay.md).
+Current `mesh-transfer` uses one room on an upgraded relay and keeps signed
+grants, peer tickets and chunk verification. This phase report describes the
+earlier transport. See [current room setup](README.md).
 
 Phase03 adds actual receiver-to-receiver file payload over phase02 authenticated
 relay sessions. It is a separate opt-in `mesh-transfer` command, not an implicit

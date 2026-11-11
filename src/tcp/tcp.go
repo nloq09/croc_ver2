@@ -48,6 +48,7 @@ type server struct {
 	admissionLimits               *admissionLimiter
 	fastAdmission                 *RelayCapabilitySet
 	multi                         multiRegistry
+	groups                        groupRegistry
 	maxConnections                int
 	connectionsMu                 sync.Mutex
 	connections                   map[net.Conn]struct{}
@@ -350,7 +351,7 @@ func (s *server) serve(listener net.Listener) error {
 				s.closeTrackedConnection(connection)
 				return
 			}
-			if strings.HasPrefix(room, multiPrefix) {
+			if strings.HasPrefix(room, multiPrefix) || strings.HasPrefix(room, groupPrefix) {
 				s.closeTrackedConnection(connection)
 				return
 			}
@@ -627,7 +628,15 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 	if s.admissionLimits == nil {
 		s.admissionLimits = newAdmissionLimiter(s.sourceJoinLimit, s.roomJoinLimit, s.joinLimitWindow)
 	}
-	if !s.admissionLimits.allow(canonicalSource(c.Connection().RemoteAddr()), room) {
+	admissionRoom := room
+	if strings.HasPrefix(room, groupPrefix) {
+		id, _, valid := parseGroupRoom(room)
+		if !valid {
+			return room, sendAdmission("invalid group room")
+		}
+		admissionRoom = groupPrefix + id
+	}
+	if !s.admissionLimits.allow(canonicalSource(c.Connection().RemoteAddr()), admissionRoom) {
 		err = sendAdmission("rate limited")
 		if err != nil {
 			return room, err
@@ -636,6 +645,9 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 	}
 	if strings.HasPrefix(room, multiPrefix) {
 		return room, s.serveMulti(c, room, sendAdmission)
+	}
+	if strings.HasPrefix(room, groupPrefix) {
+		return room, s.serveGroup(c, room, sendAdmission)
 	}
 
 	admission := s.admitToRoom(room, c)
@@ -1100,6 +1112,13 @@ func HandshakeTCPServerCapability(c *comm.Comm, password, room string) (banner s
 	if !bytes.Equal(data, []byte("ok")) {
 		if bytes.Equal(data, []byte("rate limited")) {
 			err = ErrAdmissionLimited
+		} else if strings.HasPrefix(room, groupPrefix) {
+			switch string(data) {
+			case "group unavailable", "group full", "group already exists":
+				err = errors.New(string(data))
+			default:
+				err = ErrGroupProtocol
+			}
 		} else if strings.HasPrefix(room, multiPrefix) && (string(data) == "multi session full: max-receivers reached" || string(data) == "multi session attempt budget exhausted" || string(data) == "multi session closed or unknown; check invitation" || string(data) == "multi sender disconnected" || string(data) == "multi session unavailable") {
 			err = errors.New(string(data))
 		} else {

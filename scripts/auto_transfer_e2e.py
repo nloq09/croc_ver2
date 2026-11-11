@@ -42,7 +42,10 @@ def run_case(binary, name, count, size, seed, rate, timeout, relay_binary=None):
                 if time.monotonic()>deadline:raise AssertionError(f'{name}: deadline during {label}')
                 time.sleep(.04)
         try:
-            relay_args=['relay','--host','127.0.0.1','--ports',','.join(map(str,ports)),'--source-join-limit','1024','--max-pending-handshakes','128','--max-pending-handshakes-per-source','128']
+            # Each upgraded endpoint gets exactly one relay admission from
+            # localhost. Any hidden lobby, peer room or new file connection fails.
+            join_limit = 1024 if relay_binary else count+1
+            relay_args=['relay','--host','127.0.0.1','--ports',','.join(map(str,ports)),'--source-join-limit',str(join_limit),'--max-pending-handshakes','128','--max-pending-handshakes-per-source','128']
             if not relay_binary:relay_args+=['--max-connections','512']
             start('relay',relay_args)
             def ready():
@@ -52,7 +55,12 @@ def run_case(binary, name, count, size, seed, rate, timeout, relay_binary=None):
             wait(ready,'relay')
             common=['--relay',relay,'auto-transfer','--duration',f'{int(timeout)}s','--round-timeout',f'{min(int(timeout)-5,120)}s']
             sender_begin=time.monotonic()
-            start('sender',[*common,'--listen',str(payload),'--receivers',str(count),'--join-timeout','20s','--max-upload-rate',rate])
+            sender=start('sender',[*common,'--listen',str(payload),'--receivers',str(count),'--join-timeout','20s','--max-upload-rate',rate])
+            if relay_binary:
+                if sender.wait(timeout=15)==0 or 'relay supports pairwise rooms only' not in text('sender') or 'Auto transfer ready:' in text('sender'):
+                    raise AssertionError('stock relay did not reject group transfer before starting the session')
+                print('PASS stock relay rejects group transfer before admission',flush=True)
+                return dict(case='stock_relay_rejects_group',group_admitted=False,reported_upgrade_required=True)
             wait(lambda:'Auto transfer ready:' in text('sender'),'source readiness')
             for i in range(count):
                 flags=['--seed','--max-upload-rate','8MiB/s'] if seed else []
@@ -77,6 +85,8 @@ def run_case(binary, name, count, size, seed, rate, timeout, relay_binary=None):
                 actual=rounds[0]
                 if actual['peer_payload_bytes']<=0 or actual['sender_payload_bytes']>=size*count:raise AssertionError('no useful actual-file offload')
             if expected=='mesh' and decision['reason']!='seeded_cohort_no_probe':raise AssertionError('missing heuristic decision reason')
+            if expected=='native' and rounds[0]['peer_payload_bytes']!=0:
+                raise AssertionError('source-only transfer used receiver uploads')
             if any(key.startswith('estimated_') for key in decision):raise AssertionError('fabricated engine ETA without probes')
             for i in range(count):
                 actual=root/f'r{i}'/'payload.bin'
@@ -107,9 +117,11 @@ def main():
     for case in cases:
         if args.case not in ('all',case[0]):continue
         results.append(run_case(binary,*case,relay_binary=relay_binary))
-        report=dict(binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest(),relay_protocol='stock-pairwise',cases=results)
+        report=dict(binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest(),relay_protocol='stock-pairwise' if relay_binary else 'group-room',cases=results)
         if relay_binary:report['relay_binary_sha256']=hashlib.sha256(Path(relay_binary).read_bytes()).hexdigest()
         output.write_text(json.dumps(report,indent=2)+'\n')
+        if relay_binary:
+            break
 
 
 if __name__=='__main__':main()

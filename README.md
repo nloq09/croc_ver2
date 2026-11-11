@@ -251,7 +251,7 @@ schema; mesh uses32KiB chunk IDs. See [commands, limits and real fault tests](do
 Use `--mesh-max-peers 20` on all endpoints. Legacy m3 keeps its original limits.
 Seeding stays opt-in with a default shared1MiB/s payload ceiling;
 `--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
-status. Peer traffic currently crosses the selected stock/public relay;
+status. Control and peer traffic share one group room on an upgraded relay;
 `--mesh-relay-only=false` fails explicitly. Native Tailcat direct/DERP remains
 available in ordinary transfers and is measured separately in the benchmarks.
 
@@ -264,14 +264,15 @@ netem laboratory tests packet loss without changing public infrastructure.
 
 ### Experimental automatic distribution
 
-`auto-transfer --listen dataset.bin --receivers 5` uses a separate `a1-`
-invitation, waits for the authenticated cohort and chooses native Multi-Receiver
-or mesh before the requested file, without separate probe transfers. A heuristic
+`croc --relay YOUR_RELAY:9009 auto-transfer --listen dataset.bin --receivers 5`
+uses an `a1-` invitation, waits for the authenticated cohort and chooses
+sender-only or mesh delivery before sending the requested file. A heuristic
 uses cohort size, seed consent, file size and the configured upload ceiling;
 mesh source-speed learning uses verified chunks of the requested file itself.
-Receivers use `auto-transfer --out received --seed` to consent to peer upload.
-Receiver coordination runs in clients over stock relay rooms; no private relay
-process is required. Public relay admission limits still apply.
+Receivers use `croc --relay YOUR_RELAY:9009 auto-transfer --out received --seed`
+to consent to peer upload. The sender and each receiver keep one connection
+to the same group room for the entire transfer. Auto-transfer requires an
+upgraded relay.
 See [commands, decision policy and source fallback](docs/mesh/auto-transfer.md).
 
 ![Example](src/install/customization.gif)

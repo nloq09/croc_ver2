@@ -1,36 +1,34 @@
 # Experimental automatic native/mesh selection
 
-`auto-transfer` selects one engine before sending the requested file, without
-separate probe files or trial transfers. It uses the authenticated receiver
-count, seed consent, file size and configured sender upload ceiling. Native
-means Multi-Receiver over ordinary croc relay rooms, including a one-receiver cohort.
-Mesh remains relay-only; neither mode implies a direct UDP/DERP route.
-Ordinary `send` and native `--transport auto` keep their own behavior.
+`auto-transfer` selects a delivery mode before sending the requested file.
+It uses the authenticated receiver count, seed consent, file size and configured
+sender upload ceiling. Native selection means sender-only delivery over the same
+verified chunk transport that mesh uses. Mesh also lets receivers serve chunks.
+Both modes use one group room on an upgraded relay.
 
 ## Run
 
-Build `go build -o bin/croc.exe .`. A public stock relay is selected automatically;
-no separate relay process is needed. See [stock relay coordination](stock-relay.md)
-for the protocol, public-relay limits and validation. An optional self-hosted
-stock relay can be started as follows:
+Build `go build -o bin/croc.exe .` on the clients and the relay host. Start the
+upgraded relay and point every client at the same address. Use the same
+`CROC_PASS` in all terminals if you set a relay password.
 
 ```powershell
 $env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
-.\bin\croc.exe relay --host 127.0.0.1 --ports 9009,9010
+.\bin\croc.exe relay --host 0.0.0.0 --ports 9009,9010
 ```
 
-Sender with the default public relay (omit private password overrides):
+On the sender, set the address to the upgraded relay:
 
 ```powershell
 Remove-Item Env:CROC_SECRET -ErrorAction SilentlyContinue
-.\bin\croc.exe auto-transfer --listen dataset.bin --receivers 5 --max-upload-rate 4MiB/s
+.\bin\croc.exe --relay YOUR_RELAY:9009 auto-transfer --listen dataset.bin --receivers 5 --max-upload-rate 4MiB/s
 ```
 
 Each receiver uses an independent process/output directory:
 
 ```powershell
 $env:CROC_SECRET = 'a1-PASTE_INVITATION_FROM_SENDER'
-.\bin\croc.exe auto-transfer --out received-B --seed --max-upload-rate 1MiB/s
+.\bin\croc.exe --relay YOUR_RELAY:9009 auto-transfer --out received-B --seed --max-upload-rate 1MiB/s
 ```
 
 Omit `--seed` to receive without contributing uploads. Sender waits for exactly
@@ -55,7 +53,7 @@ Use the updated `auto-transfer` build on all endpoints. Ordinary receive and
   `--probe-small-bytes` and `--probe-large-bytes` flags are removed. No random
   probe files, paired engine rounds, `probe` or `probe_seconds` events remain.
   New receivers reject old probe plans and extra rounds before starting an engine.
-- Both engines start receivers in admission order, waiting only for each
+- Both modes start receivers in admission order, waiting only for each
   `STARTED` acknowledgment. No receiver must finish before another starts.
 - Mesh receivers get cyclic starts at
   `floor(receiver_index * chunk_count / receiver_count)`. For 64 chunks and four
@@ -98,22 +96,23 @@ duration is 30 minutes and file-round deadline 5 minutes; `--duration` is bounde
 Sender upload defaults to unlimited; consenting receiver upload defaults to
 1MiB/s unless configured. These are per-process payload limits, not host QoS.
 
-The a1 rendezvous reuses scaled relay allocation and `meshcontrol.Handshake`:
-confirmed PAKE, directional encryption, strict framing and replay sequences.
-Allocation/room/key bindings use a separate auto-transfer domain. At most 20
-pending handshakes, 100 allocations and bounded 16KiB planning frames are allowed.
+The sender opens one group room. Each receiver joins it over one TCP connection.
+The relay assigns routing IDs and forwards bounded frames to a destination ID.
+The file engine runs in the same process and borrows this connection for its
+authenticated sender and peer streams. The sender authorizes peer routing after
+PAKE, and peers still validate signed tickets before exchanging chunks.
+
+The planning stream uses confirmed PAKE, directional encryption, replay
+sequences and a separate key domain. Groups admit up to 20 receivers, and
+the relay still enforces per-IP and per-room admission limits.
 The plan binds round, engine, fresh invitation, file size, basename, SHA256 and
 chunk start inside the authenticated channel. The relay sees no plaintext plan,
 sub-invitation or file. Invitation holders can deny service or lie about their
 endpoint; bearer authorization is not per-user identity.
 
-Subprocesses reuse the current executable's native/m4 engines with private
-configuration directories and credential environment variables. Readiness logs
-are consumed privately; only the a1 invitation is intentionally displayed once.
-Do not publish that line. Normal cancellation kills and joins children and
-removes owned temporary files. Hard kills are not crash/resume: children can
-remain until their bounded deadline and private temp files may need cleanup.
-No offline new admission or automatic source restart is provided.
+Only the a1 invitation is displayed. Normal cancellation stops the file engine,
+closes the member connection and removes owned temporary files. Auto mode
+supports a single file session with a live sender.
 
 Each receiver checks full expected SHA256 in a private temporary directory. The
 destination root is pinned at startup, so directory replacement cannot redirect
@@ -132,19 +131,14 @@ go build -o bin/croc-auto.exe .
 python -B scripts/auto_transfer_e2e.py --binary bin/croc-auto.exe --output auto-no-probe.json
 ```
 
-The Windows functional harness passes six cases and checks all 18 destination
-hashes and authenticated receipts: small cohort, no seed consent, constrained
-sender with actual mesh offload, small file, short native payload budget, and
-mesh with an unlimited/unknown sender cap. Every case asserts one requested-file
-round and zero separate probe events. The constrained 2MiB/four-receiver/128KiB/s
-run took 22.37s for the file round, 23.06s from sender launch through receiver
-shutdown, with 2,949,120 source payload bytes and 5,734,400 peer payload bytes.
-These are single local observations, not a repeated speed benchmark.
-Raw results: [no-probe Windows cases](benchmarks/auto-no-probe-windows.json).
+The functional harness checks six cases, 18 destination hashes and authenticated
+receipts. Each case allows one relay admission per sender or receiver, even
+when receivers serve chunks to each other. It also checks that sender-only mode
+uses zero peer uploads. The stock-relay harness checks the upgrade error and
+ordinary transfer compatibility.
 
-Targeted automatic-transfer races and static checks pass locally. The dedicated
-Automatic distribution workflow covers Linux, Windows and macOS; inspect its
-actual outcome before claiming CI passed.
+[Earlier no-probe Windows measurements](benchmarks/auto-no-probe-windows.json)
+used the previous transport.
 
 Earlier measurements used separate probes and belong to previous policies:
 [initial Windows](benchmarks/auto-selection-windows.json),

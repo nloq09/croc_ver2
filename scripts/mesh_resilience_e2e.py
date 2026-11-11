@@ -103,12 +103,15 @@ def run_case(binary, payload, mode, timeout, previous=None):
             wait_for(lambda: 'Mesh transfer ready:' in text('A'), 'source readiness')
             receiver = ['--continue-peers', '--duration', '75s']
             seed = ['--seed', '--max-upload-rate', '512KiB/s']
+            if mode == 'previous_phase03':
+                old = start('old-peer', [*common, '--out', str(root / 'old-peer'), '--duration', '15s', '--seed'], previous)
+                wait_for(lambda: old.poll() is not None, 'historical client rejected by group room', expected_failure=old)
+                if old.returncode == 0 or 'Mesh transfer admitted' in text('old-peer') or (root / 'old-peer' / 'payload.bin').exists():
+                    raise AssertionError('historical client unexpectedly entered a group room')
+                return dict(case=mode, sha256=expected, old_client_rejected=True,
+                            previous_binary_sha256=hashlib.sha256(Path(previous).read_bytes()).hexdigest())
             if mode != 'insufficient':
-                b_flags = ['--duration', '75s'] if mode == 'previous_phase03' else receiver
-                b = start('B', [*common, '--out', str(root / 'B'), *b_flags, *seed]
-                          if mode != 'previous_phase03' else
-                          [*common, '--out', str(root / 'B'), *b_flags, '--seed'],
-                          previous if mode == 'previous_phase03' else None)
+                b = start('B', [*common, '--out', str(root / 'B'), *receiver, *seed])
                 wait_for(lambda: verified('B'), 'B verified seed')
                 check_file('B')
             if mode == 'churn_resume':
@@ -153,14 +156,6 @@ def run_case(binary, payload, mode, timeout, previous=None):
                     raise AssertionError('did not exercise both peer data and sender failover')
                 if result['final']['bytes_from_sender'] + result['final']['bytes_from_peers'] + result['final']['recovered_bytes'] != len(payload):
                     raise AssertionError('resume unique-byte accounting mismatch')
-                check_file('C')
-            elif mode == 'previous_phase03':
-                wait_for(lambda: verified('C1'), 'phase03 seeder to phase04 receiver')
-                if c.wait(timeout=5) != 0:
-                    raise AssertionError('mixed-version C failed')
-                result = dict(final=stats('C1'), previous_binary_sha256=hashlib.sha256(Path(previous).read_bytes()).hexdigest())
-                if result['final']['bytes_from_peers'] <= 0:
-                    raise AssertionError('historical phase03 did not serve actual DATA')
                 check_file('C')
             elif mode == 'source_offline':
                 wait_for(lambda: stats('C1').get('verified_chunks', 0) >= 8, 'live peer DATA before source loss')
@@ -207,7 +202,7 @@ def main():
     parser.add_argument('--binary', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--timeout', type=float, default=85)
-    parser.add_argument('--previous', help='actual phase03 binary for mixed-version peer DATA')
+    parser.add_argument('--previous', help='actual phase03 binary for group compatibility rejection')
     parser.add_argument('--interop-only', action='store_true')
     args = parser.parse_args()
     if not 40 <= args.timeout <= 90:
@@ -228,7 +223,8 @@ def main():
     output.write_text(json.dumps(report, indent=2)+'\n')
     print('PASS:', ', '.join(modes))
     print('SHA256', results[0]['sha256'])
-    print('recovered_bytes', results[0]['final']['recovered_bytes'])
+    if modes[0] == 'churn_resume':
+        print('recovered_bytes', results[0]['final']['recovered_bytes'])
 
 
 if __name__ == '__main__':

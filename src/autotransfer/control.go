@@ -6,13 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"time"
 
+	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/meshcontrol"
 	"github.com/schollz/croc/v11/src/pakekey"
-	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tcp"
 	"golang.org/x/crypto/hkdf"
 )
@@ -54,16 +55,17 @@ func ValidInvitation(s string) bool {
 	return e == nil && len(b) == 32 && hex.EncodeToString(b) == s[3:]
 }
 func hash(s string) string { b := sha256.Sum256([]byte(s)); return hex.EncodeToString(b[:]) }
-func material(code, nonce string) ([]byte, string, string) {
+func material(code, nonce string) ([]byte, string) {
 	binding := hash("croc/auto-transfer/v1/admission/" + hash(code) + "/" + nonce)
 	key := make([]byte, 32)
 	_, _ = io.ReadFull(hkdf.New(sha256.New, []byte(code), []byte(nonce), []byte(binding)), key)
-	return key, binding, hash("croc/auto-transfer/v1/room/" + nonce)
+	return key, binding
 }
 
 type Peer struct {
 	Session *meshcontrol.Session
 	Seed    bool
+	Group   *tcp.Group
 }
 
 func (p *Peer) Send(m Message) error { m.Version = Version; return p.Session.Send(m) }
@@ -75,17 +77,24 @@ func (p *Peer) Receive(deadline time.Time) (Message, error) {
 	}
 	return m, e
 }
-func (p *Peer) Close() { p.Session.Close() }
+func (p *Peer) Close() {
+	p.Session.Close()
+	if p.Group != nil {
+		p.Group.Close()
+	}
+}
 
 type Listener struct {
-	parent          relayrooms.Parent
-	ctx             context.Context
-	cancel          context.CancelFunc
-	wg              sync.WaitGroup
-	mu              sync.Mutex // MultiControl permits only one writer for Activate/Release
-	accepted        chan *Peer
-	limit, admitted int
-	sealed          bool
+	group      *tcp.Group
+	ctx        context.Context
+	cancel     context.CancelFunc
+	stopAccept context.CancelFunc
+	wg         sync.WaitGroup
+	mu         sync.Mutex
+	accepted   chan *Peer
+	members    map[uint32]bool
+	limit      int
+	sealed     bool
 }
 
 func Listen(ctx context.Context, relay, password, code string, count int) (*Listener, error) {
@@ -93,97 +102,85 @@ func Listen(ctx context.Context, relay, password, code string, count int) (*List
 		return nil, ErrProtocol
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	parent, e := relayrooms.Listen(ctx, relay, password, hash("croc/auto-transfer/v1/parent/"+code), count)
-	if e != nil {
+	id := hash("croc/auto-transfer/v1/parent/" + code)
+	group, err := tcp.CreateGroup(ctx, relay, password, id, count)
+	if err != nil {
 		cancel()
-		return nil, errors.New("auto-transfer could not connect to croc relay; check password and capacity")
+		return nil, fmt.Errorf("auto-transfer relay admission: %w", err)
 	}
-	l := &Listener{parent: parent, ctx: ctx, cancel: cancel, accepted: make(chan *Peer, count), limit: count}
+	acceptCtx, stopAccept := context.WithCancel(ctx)
+	l := &Listener{group: group, ctx: ctx, cancel: cancel, stopAccept: stopAccept, accepted: make(chan *Peer, count), members: make(map[uint32]bool), limit: count}
 	l.wg.Go(func() {
 		defer func() {
 			l.mu.Lock()
-			sealed := l.sealed
-			l.mu.Unlock()
-			if !sealed {
+			defer l.mu.Unlock()
+			if !l.sealed {
 				cancel()
 			}
 		}()
 		slots := make(chan struct{}, count)
 		for range 100 {
-			nonce, e := parent.Next()
-			if e != nil {
+			wire, member, token, err := group.Accept(acceptCtx, tcp.GroupAuto, 0, [32]byte{})
+			if err != nil {
 				return
 			}
 			select {
 			case slots <- struct{}{}:
+				l.wg.Go(func() {
+					defer func() { <-slots }()
+					l.admit(wire, member, code, hex.EncodeToString(token[:]))
+				})
 			default:
-				l.release(nonce)
-				continue
+				wire.Close()
 			}
-			l.wg.Go(func() {
-				defer func() { <-slots }()
-				defer l.release(nonce)
-				auth, stop := context.WithTimeout(ctx, 10*time.Second)
-				key, binding, room := material(code, nonce)
-				c, _, _, _, e := tcp.ConnectToTCPServerControlContext(auth, relay, password, room, 10*time.Second)
-				stop()
-				if e != nil {
-					clear(key)
-					return
-				}
-				s, e := meshcontrol.Handshake(ctx, c, key, 1, pakekey.PurposeMeshAdmission, binding, 10*time.Second)
-				clear(key)
-				if e != nil {
-					return
-				}
-				p := &Peer{Session: s}
-				m, e := p.Receive(time.Now().Add(10 * time.Second))
-				if e != nil || m.Kind != "HELLO" || m.Round != 0 || m.Mode != "" || m.Secret != "" {
-					p.Close()
-					return
-				}
-				p.Seed = m.Seed
-				l.mu.Lock()
-				if l.sealed || l.admitted >= l.limit {
-					l.mu.Unlock()
-					p.Close()
-					return
-				}
-				e = parent.Activate(nonce)
-				if e == nil {
-					l.admitted++
-				}
-				l.mu.Unlock()
-				if e != nil {
-					p.Close()
-					return
-				}
-				if p.Send(Message{Kind: "ADMITTED"}) != nil {
-					l.mu.Lock()
-					l.admitted--
-					l.mu.Unlock()
-					p.Close()
-					return
-				}
-				select {
-				case l.accepted <- p:
-				case <-ctx.Done():
-					p.Close()
-				}
-			})
 		}
 	})
 	return l, nil
 }
-func (l *Listener) release(nonce string) {
+
+func (l *Listener) admit(wire *comm.Comm, member uint32, code, nonce string) {
+	key, binding := material(code, nonce)
+	s, err := meshcontrol.Handshake(l.ctx, wire, key, 1, pakekey.PurposeMeshAdmission, binding, 10*time.Second)
+	clear(key)
+	if err != nil {
+		return
+	}
+	p := &Peer{Session: s}
+	m, err := p.Receive(time.Now().Add(10 * time.Second))
+	if err != nil || m.Kind != "HELLO" || m.Round != 0 || m.Mode != "" || m.Secret != "" {
+		p.Close()
+		return
+	}
+	p.Seed = m.Seed
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	_ = l.parent.Release(nonce)
+	if l.sealed || len(l.members) >= l.limit || l.members[member] {
+		l.mu.Unlock()
+		p.Close()
+		return
+	}
+	l.members[member] = true
+	l.mu.Unlock()
+	if l.group.Allow(l.ctx, member) != nil || p.Send(Message{Kind: "ADMITTED"}) != nil {
+		l.mu.Lock()
+		delete(l.members, member)
+		l.mu.Unlock()
+		p.Close()
+		return
+	}
+	select {
+	case l.accepted <- p:
+	case <-l.ctx.Done():
+		p.Close()
+	}
 }
 
-// Seal revokes rendezvous admission while keeping the already confirmed
-// planning sessions alive. The cohort cannot grow after selection starts.
-func (l *Listener) Seal() { l.mu.Lock(); l.sealed = true; l.parent.Close(); l.mu.Unlock() }
+// Seal ends planning admission while retaining the shared member connection.
+func (l *Listener) Seal() {
+	l.mu.Lock()
+	l.sealed = true
+	l.stopAccept()
+	l.mu.Unlock()
+}
 func (l *Listener) Accept(ctx context.Context) (*Peer, error) {
 	select {
 	case p := <-l.accepted:
@@ -194,39 +191,54 @@ func (l *Listener) Accept(ctx context.Context) (*Peer, error) {
 		return nil, ErrProtocol
 	}
 }
-func (l *Listener) Close() { l.cancel(); l.parent.Close(); l.wg.Wait() }
+func (l *Listener) Group() *tcp.Group { return l.group }
+func (l *Listener) Close() {
+	l.cancel()
+	l.group.Close()
+	l.wg.Wait()
+}
 
 func Join(ctx context.Context, relay, password, code string, seed bool) (*Peer, error) {
 	if !ValidInvitation(code) || relay == "" {
 		return nil, ErrProtocol
 	}
+	id := hash("croc/auto-transfer/v1/parent/" + code)
+	group, err := tcp.JoinGroup(ctx, relay, password, id)
+	if err != nil {
+		return nil, fmt.Errorf("auto-transfer relay admission: %w", err)
+	}
+	admitted := false
+	defer func() {
+		if !admitted {
+			group.Close()
+		}
+	}()
+	var token [32]byte
+	if _, err = rand.Read(token[:]); err != nil {
+		return nil, err
+	}
 	auth, stop := context.WithTimeout(ctx, 10*time.Second)
-	nonce, e := relayrooms.Join(auth, relay, password, hash("croc/auto-transfer/v1/parent/"+code))
+	c, err := group.Dial(auth, tcp.GroupOwner, tcp.GroupAuto, token)
 	stop()
-	if e != nil {
-		return nil, ErrProtocol
+	if err != nil {
+		return nil, err
 	}
-	key, binding, room := material(code, nonce)
+	key, binding := material(code, hex.EncodeToString(token[:]))
 	defer clear(key)
-	auth, stop = context.WithTimeout(ctx, 10*time.Second)
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(auth, relay, password, room, 10*time.Second)
-	stop()
-	if e != nil {
+	s, err := meshcontrol.Handshake(ctx, c, key, 0, pakekey.PurposeMeshAdmission, binding, 10*time.Second)
+	if err != nil {
 		return nil, ErrProtocol
 	}
-	s, e := meshcontrol.Handshake(ctx, c, key, 0, pakekey.PurposeMeshAdmission, binding, 10*time.Second)
-	if e != nil {
-		return nil, ErrProtocol
-	}
-	p := &Peer{Session: s, Seed: seed}
+	p := &Peer{Session: s, Seed: seed, Group: group}
 	if p.Send(Message{Kind: "HELLO", Seed: seed}) != nil {
 		p.Close()
 		return nil, ErrProtocol
 	}
-	m, e := p.Receive(time.Now().Add(10 * time.Second))
-	if e != nil || m.Kind != "ADMITTED" {
+	m, err := p.Receive(time.Now().Add(10 * time.Second))
+	if err != nil || m.Kind != "ADMITTED" {
 		p.Close()
 		return nil, ErrProtocol
 	}
+	admitted = true
 	return p, nil
 }

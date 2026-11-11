@@ -1,10 +1,10 @@
 # Client-owned receiver coordination on stock croc relays
 
-The current CLI uses ordinary two-party croc relay rooms for `send --multi`,
-`auto-transfer`, `mesh-control` and `mesh-transfer`. The relay does not allocate
-receiver slots, maintain a cohort, authorize peers or schedule chunks. No
-`@multi-v1` extension or capability probe is sent by these default CLI paths.
-Sender and receiver clients must both use this updated build.
+The current `send --multi` CLI uses ordinary two-party croc relay rooms.
+The relay forwards traffic while clients manage receiver slots and authenticate
+each transfer. Current `auto-transfer`, `mesh-control` and `mesh-transfer`
+require a [shared group room on an upgraded relay](auto-transfer.md). The
+automatic and mesh results below are historical stock-relay measurements.
 
 ## Run without a separate relay process
 
@@ -13,19 +13,6 @@ overrides (`CROC_RELAY`, `CROC_PASS`) if present. On the sender:
 
 ```powershell
 Remove-Item Env:CROC_SECRET -ErrorAction SilentlyContinue
-.\bin\croc.exe auto-transfer --listen file.zip --receivers 3
-```
-
-Copy the printed `a1-...` invitation privately to each receiver:
-
-```powershell
-$env:CROC_SECRET = 'a1-PASTE_INVITATION'
-.\bin\croc.exe auto-transfer --out received --seed
-```
-
-Omit `--seed` to decline uploads. For explicit native multi instead:
-
-```powershell
 # Sender prints an m1 invitation; receiver sets CROC_SECRET to that invitation.
 .\bin\croc.exe send --multi --max-receivers 3 --multi-until 3 file.zip
 # Each receiver, in its own existing output directory:
@@ -83,6 +70,11 @@ There is no automatic downgrade between the two coordination protocols. Older
 phase reports describe the historical extended backend, not current defaults.
 
 ## Reproducible checks
+
+The current stock-relay harness checks that auto-transfer reports the group
+relay requirement and that regular one-to-one and manual multi still work.
+The earlier automatic and mesh reports describe the stock transport in use
+when those measurements were recorded.
 
 ```powershell
 go test -race -timeout 90s ./src/relayrooms ./src/autotransfer ./src/cli ./src/meshcontrol -run 'Test(ClientRooms|ClientRelay|Auto|MeshControlFlag|MeshTransferFlag)'

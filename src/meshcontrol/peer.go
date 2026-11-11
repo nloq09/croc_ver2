@@ -3,11 +3,15 @@ package meshcontrol
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
 
+	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/pakekey"
 	"github.com/schollz/croc/v11/src/relayrooms"
@@ -58,7 +62,7 @@ type Node struct {
 
 func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	cfg, e := o.Config.defaults()
-	if e != nil || o.Relay == "" {
+	if e != nil || (o.Relay == "" && o.Group == nil) {
 		return nil, ErrProtocol
 	}
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
@@ -74,9 +78,24 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stage := "allocation"
 	fail := func() (*Node, error) { cancel(); return nil, fmt.Errorf("%w: %s", ErrAdmission, stage) }
+	if o.GroupRelay && o.Group == nil {
+		o.Group, e = tcp.JoinGroup(ctx, o.Relay, o.Password, parent)
+		if e != nil {
+			cancel()
+			return nil, fmt.Errorf("%w: %w", ErrAdmission, e)
+		}
+	}
 	authCtx, authCancel := context.WithTimeout(ctx, cfg.HandshakeTimeout)
 	var nonce string
-	if o.ClientRelay {
+	var c *comm.Comm
+	if o.Group != nil {
+		var token [32]byte
+		_, e = rand.Read(token[:])
+		if e == nil {
+			nonce = hex.EncodeToString(token[:])
+			c, e = o.Group.Dial(authCtx, tcp.GroupOwner, tcp.GroupMesh, token)
+		}
+	} else if o.ClientRelay {
 		nonce, e = relayrooms.Join(authCtx, o.Relay, o.Password, parent)
 	} else {
 		nonce, e = tcp.JoinMulti(authCtx, o.Relay, o.Password, parent)
@@ -85,12 +104,14 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	if e != nil {
 		return fail()
 	}
-	stage = "control room"
-	authCtx, authCancel = context.WithTimeout(ctx, cfg.HandshakeTimeout)
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(authCtx, o.Relay, o.Password, admissionRoom(nonce), cfg.HandshakeTimeout)
-	authCancel()
-	if e != nil {
-		return fail()
+	if o.Group == nil {
+		stage = "control room"
+		authCtx, authCancel = context.WithTimeout(ctx, cfg.HandshakeTimeout)
+		c, _, _, _, e = tcp.ConnectToTCPServerControlContext(authCtx, o.Relay, o.Password, admissionRoom(nonce), cfg.HandshakeTimeout)
+		authCancel()
+		if e != nil {
+			return fail()
+		}
 	}
 	secret, binding := admissionMaterial(o.Invitation, parent, nonce)
 	stage = "PAKE confirmation"
@@ -117,6 +138,9 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		return fail()
 	}
 	g := *welcome.Grant
+	if (o.Group != nil && g.Peer.Route != o.Group.ID()) || (o.Group == nil && g.Peer.Route != 0) {
+		return fail()
+	}
 	if g.Capability != chunkCapability(o.Chunks) {
 		return fail()
 	}
@@ -430,7 +454,18 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 		me, other = t.B, t.A
 	}
 	authCtx, authCancel := context.WithTimeout(ctx, n.config.HandshakeTimeout)
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(authCtx, n.options.Relay, n.options.Password, pairRoom(t), n.config.HandshakeTimeout)
+	var c *comm.Comm
+	var e error
+	if group := n.options.Group; group != nil {
+		token := sha256.Sum256([]byte(pairRoom(t)))
+		if role == 0 {
+			c, e = group.Dial(authCtx, other.Route, tcp.GroupPeer, token)
+		} else {
+			c, _, _, e = group.Accept(authCtx, tcp.GroupPeer, other.Route, token)
+		}
+	} else {
+		c, _, _, _, e = tcp.ConnectToTCPServerControlContext(authCtx, n.options.Relay, n.options.Password, pairRoom(t), n.config.HandshakeTimeout)
+	}
 	authCancel()
 	if e != nil {
 		return

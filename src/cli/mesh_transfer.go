@@ -141,12 +141,7 @@ func runMeshTransferWithGroup(c *cli.Context, code string, output io.Writer, gro
 		controlConfig.PeerDegree = 4
 		controlConfig.LeaseTTL = 30 * time.Minute
 	}
-	if group == nil {
-		if err := resolveClientRelay(c, code); err != nil {
-			return err
-		}
-	}
-	options := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: controlConfig, ContinuePeers: c.Bool("continue-peers"), Group: group}
+	options := meshcontrol.Options{Relay: groupRelayAddress(c), Password: determinePass(c), Invitation: code, Config: controlConfig, ContinuePeers: c.Bool("continue-peers"), Group: group}
 	printStats := func(role string, e *meshexchange.Endpoint) {
 		if !c.Bool("metrics") {
 			return

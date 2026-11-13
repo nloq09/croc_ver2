@@ -60,10 +60,7 @@ func runMeshControl(c *cli.Context) error {
 			return e
 		}
 	}
-	if err := resolveClientRelay(c, code); err != nil {
-		return err
-	}
-	o := meshcontrol.Options{Relay: c.String("relay"), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}}
+	o := meshcontrol.Options{Relay: groupRelayAddress(c), Password: determinePass(c), Invitation: code, Config: meshcontrol.Config{MaxPeers: maxPeers}}
 	ctx, cancel := context.WithTimeout(c.Context, duration)
 	defer cancel()
 	if c.String("listen") != "" {

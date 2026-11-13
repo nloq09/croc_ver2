@@ -17,11 +17,13 @@ def main():
     parser.add_argument('--binary', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--mesh', action='store_true', help='three seeded receivers and 1MiB instead of two receivers and 32KiB')
-    parser.add_argument('--relay-index', type=int, choices=range(4), help='pin a code to this protocol-ordered public relay index')
+    parser.add_argument('--relay-index', type=int, choices=range(4), help='select a relay by its index in the public pool')
     args = parser.parse_args()
     binary = str(Path(args.binary).resolve())
     count, size = (3, 1 << 20) if args.mesh else (2, 32768)
-    result = dict(case='public_mesh' if args.mesh else 'public_native', requested_bytes=size, receivers=count, explicit_relay_flag=False)
+    index = args.relay_index if args.relay_index is not None else secrets.randbelow(4)
+    relay = f'{index + 1}.getcroc.com:9009'
+    result = dict(case='public_mesh' if args.mesh else 'public_native', requested_bytes=size, receivers=count, explicit_relay_flag=True, relay=relay)
     with tempfile.TemporaryDirectory(prefix='croc-public-stock-') as directory:
         root = Path(directory); payload = root/'payload.bin'
         payload.write_bytes(secrets.token_bytes(size))
@@ -32,7 +34,7 @@ def main():
             env = {k: v for k, v in os.environ.items() if not k.upper().startswith(('CROC_', 'UMAMI_')) and k.upper() not in ('LOGGER', 'SITE_URL')}
             env.update(CROC_SECRET=code, CROC_NO_UPDATE_CHECK='1', CROC_CONFIG_DIR=str(root/(role+'-config')))
             logs[role] = root/(role+'.log'); stream = logs[role].open('wb'); streams.append(stream)
-            children[role] = subprocess.Popen([binary, *flags], cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream, start_new_session=os.name != 'nt')
+            children[role] = subprocess.Popen([binary, '--relay', relay, *flags], cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream, start_new_session=os.name != 'nt')
 
         def text(role):
             return logs[role].read_text(errors='replace')
@@ -44,18 +46,9 @@ def main():
                 time.sleep(.1)
 
         try:
-            code = ''
-            if args.relay_index is not None:
-                for _ in range(256):
-                    code = 'a1-'+secrets.token_hex(32)
-                    if int.from_bytes(hashlib.sha256(code.encode()).digest()) % 4 == args.relay_index:
-                        break
-                else:
-                    raise RuntimeError('could not generate a pinned invitation')
-            start('sender', ['auto-transfer', '--listen', str(payload), '--receivers', str(count), '--duration', '150s', '--join-timeout', '60s', '--round-timeout', '120s', '--max-upload-rate', '128KiB/s'], code)
+            start('sender', ['auto-transfer', '--listen', str(payload), '--receivers', str(count), '--duration', '150s', '--join-timeout', '60s', '--round-timeout', '120s', '--max-upload-rate', '128KiB/s'])
             wait(lambda: bool(re.search(r'Auto transfer ready: (a1-[0-9a-f]{64})', text('sender'))))
             code = re.search(r'Auto transfer ready: (a1-[0-9a-f]{64})', text('sender'))[1]
-            result['relay'] = [f'{i}.getcroc.com:9009' for i in range(1, 5)][int.from_bytes(hashlib.sha256(code.encode()).digest()) % 4]
             began = time.monotonic()
             for i in range(count):
                 flags = ['auto-transfer', '--out', str(root/f'r{i}'), '--duration', '150s', '--round-timeout', '120s']

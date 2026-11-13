@@ -45,7 +45,7 @@ func autoStatus(event string, value any) {
 	fmt.Fprintln(os.Stdout, "auto_transfer", string(wire))
 }
 func runAutoTransfer(c *cli.Context) error {
-	if c.String("relay") == "" {
+	if groupRelayAddress(c) == "" {
 		return errors.New("auto-transfer relay address cannot be empty")
 	}
 	if c.Bool("debug") || c.Bool("quiet") || c.Bool("local") || c.String("ip") != "" || c.String("throttleUpload") != "" {
@@ -80,16 +80,10 @@ func runAutoTransfer(c *cli.Context) error {
 		if !autotransfer.ValidInvitation(code) {
 			return errors.New("auto-transfer requires an a1 invitation in CROC_SECRET; clear it on sender to generate one")
 		}
-		if e := resolveClientRelay(c, code); e != nil {
-			return e
-		}
 		return autoSend(ctx, c, code)
 	}
 	if !autotransfer.ValidInvitation(code) {
 		return errors.New("auto-transfer receiver requires an a1 invitation from CROC_SECRET; upgrade all endpoints")
-	}
-	if e := resolveClientRelay(c, code); e != nil {
-		return e
 	}
 	return autoReceive(ctx, c, code)
 }
@@ -144,7 +138,7 @@ func autoSend(ctx context.Context, c *cli.Context, code string) error {
 		return e
 	}
 	n := c.Int("receivers")
-	relay, password := c.String("relay"), determinePass(c)
+	relay, password := groupRelayAddress(c), determinePass(c)
 	l, e := autotransfer.Listen(ctx, relay, password, code, n)
 	if e != nil {
 		return e
@@ -357,7 +351,7 @@ func autoReceive(ctx context.Context, c *cli.Context, code string) error {
 		return e
 	}
 	defer root.Close()
-	p, e := autotransfer.Join(ctx, c.String("relay"), determinePass(c), code, c.Bool("seed"))
+	p, e := autotransfer.Join(ctx, groupRelayAddress(c), determinePass(c), code, c.Bool("seed"))
 	if e != nil {
 		return e
 	}

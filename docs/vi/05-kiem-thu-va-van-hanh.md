@@ -4,6 +4,11 @@
 
 ## Chạy thử bản phòng nhóm
 
+Bản build này mặc định dùng VPS `54.252.249.132:19009` cho `auto-transfer`,
+`mesh-transfer`, `mesh-control` và `relay-check`. Đặt `CROC_PASS` theo mật khẩu
+của relay. Khi thử cục bộ như bên dưới, dùng `--relay 127.0.0.1:9009` để đổi
+địa chỉ. Biến `CROC_RELAY` cũng có thể đặt relay khác.
+
 Dùng sender, receiver và relay build từ mã nguồn hiện tại. Mở PowerShell ở thư mục repo để build. Đặt cùng `CROC_PASS` ở cả relay, sender và receiver nếu dùng mật khẩu riêng.
 
 ```powershell

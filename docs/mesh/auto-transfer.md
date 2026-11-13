@@ -8,6 +8,10 @@ Both modes use one group room on an upgraded relay.
 
 ## Run
 
+This fork defaults its group commands and `relay-check` to
+`54.252.249.132:19009`. Use `CROC_RELAY` or `--relay host:port` to select a
+different relay. Set `CROC_PASS` separately for a password-protected relay.
+
 Build `go build -o bin/croc.exe .` on the clients and the relay host. Start the
 upgraded relay and point every client at the same address. Use the same
 `CROC_PASS` in all terminals if you set a relay password.

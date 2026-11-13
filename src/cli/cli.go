@@ -93,15 +93,12 @@ func newApp() *cli.App {
 			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, group room support and password",
 			Flags: []cli.Flag{&cli.StringFlag{Name: "ports", Usage: "comma-separated control/data ports; defaults to control port"}, &cli.DurationFlag{Name: "timeout", Value: 8 * time.Second, Usage: "overall readiness deadline (1s..30s)"}},
 			Action: func(c *cli.Context) error {
-				if !c.IsSet("relay") {
-					return errors.New("relay-check requires explicit --relay host:port")
-				}
 				if c.Duration("timeout") < time.Second || c.Duration("timeout") > 30*time.Second {
 					return errors.New("readiness timeout must be 1s..30s")
 				}
 				ctx, cancel := context.WithTimeout(c.Context, c.Duration("timeout"))
 				defer cancel()
-				if err := tcp.CheckGroupReadiness(ctx, c.String("relay"), determinePass(c), parseRelayPorts(c.String("ports"))); err != nil {
+				if err := tcp.CheckGroupReadiness(ctx, groupRelayAddress(c), determinePass(c), parseRelayPorts(c.String("ports"))); err != nil {
 					return err
 				}
 				fmt.Fprintln(os.Stdout, "relay ready: croc protocol, group room support and password verified")

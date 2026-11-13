@@ -35,8 +35,8 @@ room has space.
 Start a new mesh session to replace an old `m1-` or `a1-` invitation.
 For a regular one-to-one transfer, use `croc send`.
 
-See the [Vietnamese technical documentation](docs/vi/README.md) for transfer
-flows, source references, and the historical change inventory.
+See the [Vietnamese guide to the Croc upgrades](docs/TAI_LIEU_CHUC_NANG_NANG_CAP_CROC.md)
+for step-by-step transfer flows, annotated Go excerpts, and review questions.
 
 ### Experimental mesh control plane (phase 02)
 

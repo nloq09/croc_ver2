@@ -10,8 +10,6 @@ Bộ tài liệu này ghi lại các thay đổi của fork `nloq09/croc_ver2` t
 
 Nếu cần sửa chức năng cụ thể, bắt đầu ở bản đồ mã nguồn. Nếu cần đọc thay đổi theo commit, dùng [so sánh hai mốc trên GitHub](https://github.com/nloq09/croc_ver2/compare/f4cfdc17...c33dc11d).
 
-**Bản đang dùng.** `mesh-transfer`, `mesh-control` và `auto-transfer` dùng
-một phòng nhóm. Để nhận người mới giữa phiên, chọn `mesh-transfer`. Để chốt
-danh sách và tự chọn nguồn tải, chọn `auto-transfer`. Lệnh `croc send` phục vụ
-gửi một-một. Các mô tả và số liệu ở mốc `c33dc11d` ghi lại lịch sử trước khi
-đường gửi nhóm nhiều room được gỡ.
+**Bản đang dùng.** `mesh-transfer` gửi file trong một phòng nhóm. Receiver tải
+ngay khi vào và tự chia sẻ chunk đã xác minh trong lúc còn kết nối. Người mới
+có thể vào giữa phiên nếu phòng còn chỗ. Lệnh `croc send` phục vụ gửi một-một.

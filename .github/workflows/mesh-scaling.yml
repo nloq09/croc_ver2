@@ -36,9 +36,9 @@ jobs:
       - name: Scheduler microbenchmarks
         run: go test ./src/meshexchange -run '^$' -bench BenchmarkSchedulerLarge -benchmem -count 3 > artifacts/scheduler.txt
       - name: Real2/5/10/20receiver comparisons,3samples each
-        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 2,5,10,20 --sizes 4194304 --modes mesh_baseline,mesh --repeats 3 --timeout 180 --output artifacts/scaling.json
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 2,5,10,20 --sizes 4194304 --modes mesh --repeats 3 --timeout 180 --output artifacts/scaling.json
       - name: Churn and asymmetric peer benchmark profiles
-        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 5 --sizes 4194304 --modes mesh_baseline,mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output artifacts/profiles.json
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 5 --sizes 4194304 --modes mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output artifacts/profiles.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

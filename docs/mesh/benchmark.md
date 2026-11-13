@@ -25,7 +25,7 @@ It is a deterministic1MiB SHAKE block repeated/truncated to length. Compression
 is disabled in native modes; mesh does not compress.100MB/1GB use decimal units;
 the explicit32MiB/s payload rate is33,554,432 bytes/s.
 
-Modes are actual native one-to-one, native Multi over relay, native Multi with
+The historical measurements below use native one-to-one, native Multi over relay, native Multi with
 asserted `tailcat-direct` completion paths, m4 independent transfers without
 seeding (`mesh_baseline`), and m4 with consented seeding (`mesh`). The same file,
 destination independence and upload limit are used. The single-reference mode
@@ -191,8 +191,8 @@ timestamps. No universal speed or offload percentage is promised.
 
 ```powershell
 go build -o bin/croc.exe .
-python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 2,5,10,20 --sizes 4194304 --modes mesh_baseline,mesh --repeats 3 --timeout 180 --output benchmark-group.json
-python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 5 --sizes 4194304 --modes mesh_baseline,mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output benchmark-profiles.json
+python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 2,5,10,20 --sizes 4194304 --modes mesh --repeats 3 --timeout 180 --output benchmark-group.json
+python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 5 --sizes 4194304 --modes mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output benchmark-profiles.json
 ```
 
 Linux Docker lab, after creating a private relay password file and selecting a

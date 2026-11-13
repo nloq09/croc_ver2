@@ -187,7 +187,8 @@ func ParseSSH(secret string) (SSHComponents, error) {
 	}, nil
 }
 
-var ErrRetiredMultiCode = errors.New("legacy multi-room invitations are retired; start a new mesh-transfer or auto-transfer session")
+var ErrRetiredMultiCode = errors.New("legacy multi-room invitations are retired; start a new mesh-transfer session")
+var ErrRetiredAutoCode = errors.New("automatic transfer invitations are retired; start a new mesh-transfer session")
 
 func IsRetiredMultiCode(code string) bool {
 	return strings.HasPrefix(code, "m1-") || strings.HasPrefix(code, "mc1-")
@@ -202,7 +203,7 @@ func Parse(secret string) (Components, error) {
 		return Components{}, ErrRetiredMultiCode
 	}
 	if strings.HasPrefix(secret, "a1-") {
-		return Components{}, errors.New("auto invitation requires auto-transfer; not a file-transfer code")
+		return Components{}, ErrRetiredAutoCode
 	}
 	if strings.HasPrefix(secret, "m3-") || strings.HasPrefix(secret, "m4-") {
 		return Components{}, errors.New("mesh chunk invitation requires mesh-transfer; not a file-transfer code")

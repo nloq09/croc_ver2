@@ -6,7 +6,7 @@ This is a gate for an eventual trial release, not authorization to publish one.
   invitations for their commands and reject retired multi-room admissions.
 - Require authenticated manifests/tickets, directional fresh payload keys,
   monotonic counter nonces, packet budgets and signed expiry on every peer path.
-- Keep seeding opt-in, payload ceilings explicit, serving/request workers bounded
+- Keep sharing limited to verified chunks, payload ceilings explicit, serving/request workers bounded
   and all done/cancel/revoke/restart paths covered by race/integrity tests.
 - Run full Linux suite, targeted Linux/Windows/macOS races, vet, go-fix and fuzz;
   disclose remaining local Windows baseline failures and any skipped tools.

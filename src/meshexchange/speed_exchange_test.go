@@ -42,7 +42,7 @@ func TestMeshSpeedSelectsFasterRealSource(t *testing.T) {
 			}
 			defer authority.Close()
 			// Preload only this test's seeder to isolate source selection from
-			// availability. Production auto-transfer still starts cold cohorts.
+			// availability. Real receivers can start downloading as they join.
 			b, _, _ := receiveContinuing(t, ctx, o, true, Config{Scalable: true})
 			waitDone(t, b)
 			senderDelay, peerDelay := 2*time.Millisecond, 250*time.Millisecond

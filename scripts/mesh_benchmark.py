@@ -315,8 +315,6 @@ def run_case(args, count, size, mode, profile, repetition):
                 name = f'r{i}'; destination = root/name; destination.mkdir()
                 if mode.startswith('mesh'):
                     flags = ['--out', str(destination)]
-                    if mode == 'mesh':
-                        flags += ['--seed']
                     if profile == 'asymmetric' and i % 2 == 0:
                         flags += ['--max-upload-rate', '256KiB/s']
                     start(name, [*common, *flags])
@@ -377,8 +375,6 @@ def run_case(args, count, size, mode, profile, repetition):
                     raise AssertionError('mesh sample contains no actual peer DATA')
                 if profile=='churn' and mode=='mesh' and count>1 and not departed:
                     raise AssertionError('requested seeder churn was not exercised')
-                if mode == 'mesh_baseline' and peer_bytes:
-                    raise AssertionError('nonseeding mesh baseline served peer payload')
             else:
                 wait(lambda: sender.poll() is not None, 'native authenticated completion receipts')
                 payload_bytes = file.stat().st_size
@@ -445,11 +441,6 @@ def summarize(rows):
                   median_seconds=statistics.median(times),p95_seconds=times[math.ceil(.95*len(times))-1],
                   p95_note='nearest-rank; with3samples this is the maximum, not a stable tail estimate',
                   median_sender_payload_bytes=statistics.median(row['sender_payload_bytes'] for row in samples))
-        if mode=='mesh':
-            baseline=groups.get(('mesh_baseline',profile,count,size))
-            if baseline:
-                base=statistics.median(row['sender_payload_bytes'] for row in baseline)
-                item['payload_savings_vs_mesh_baseline']=1-item['median_sender_payload_bytes']/base
         result.append(item)
     return result
 
@@ -463,7 +454,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary',required=True)
     parser.add_argument('--counts',default='2,5,10,20');parser.add_argument('--sizes',default='100000000')
-    parser.add_argument('--modes',default='single,mesh_baseline,mesh')
+    parser.add_argument('--modes',default='single,mesh')
     parser.add_argument('--profiles',default='lan');parser.add_argument('--repeats',type=int,default=3)
     parser.add_argument('--timeout',type=float,default=600);parser.add_argument('--rate',default='32MiB/s')
     parser.add_argument('--output',required=True);parser.add_argument('--temp-dir');parser.add_argument('--relay')
@@ -473,10 +464,10 @@ def main():
     if not 1<=args.repeats<=10 or any(not 1<=count<=20 for count in counts) or not 30<=args.timeout<=1800:
         parser.error('bounded repeats1..10, receivers1..20, timeout30..1800seconds required')
     if any(size!='small' and not 1<=int(size)<=2**31 for size in sizes):parser.error('size must be1..2GiB bytes or small')
-    if any(mode not in ('single','mesh_baseline','mesh') for mode in modes):parser.error('unknown mode')
+    if any(mode not in ('single','mesh') for mode in modes):parser.error('unknown mode')
     if any(profile not in ('lan','constrained','stream-delay','asymmetric','churn','cold-start') for profile in profiles):parser.error('unknown profile')
     if (args.relay or 'stream-delay' in profiles) and any(not mode.startswith('mesh') for mode in modes):
-        parser.error('external relay/stream-delay comparisons require mesh_baseline and mesh; native data uses additional relay ports')
+        parser.error('external relay/stream-delay measurements require mesh; native data uses additional relay ports')
     output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
     rows=[]
     metadata=dict(platform=platform.platform(),cpu_count=os.cpu_count(),cpu_description=platform.processor(),harness_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(Path(args.binary).read_bytes()).hexdigest(),

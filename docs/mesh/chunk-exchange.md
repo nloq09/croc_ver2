@@ -115,17 +115,15 @@ chunks, trials precede rarity, estimated source cost and cyclic order; equal
 costs prefer peers to preserve sender offload. Both legacy and large schedulers
 use this policy. An independent start derived from
 the authenticated sender channel avoids making every standalone receiver begin
-at chunk zero. `auto-transfer` instead assigns evenly spaced cohort starts for
-the requested file, without separate probe transfers. This is a soft ordering preference: it does
-not reserve chunks, wait for another receiver, or prevent source fallback.
+at chunk zero. This ordering lets receivers request different chunks as they
+join while keeping every chunk eligible for source fallback.
 Source and peer chunk wire frames are unchanged. Large schedulers still scan at
 most 512 candidates per pick (except the bounded last-two-chunk endgame), but
 continue after admitted work instead of skipping a full window on each pick;
 empty windows advance so sparse availability is eventually found.
-The default initial peer-discovery
-grace in the CLI is2s; the sender participates in speed selection after it.
-Automatic transfers set this grace to zero. This is a bounded wait,
-not a guarantee that every workload saves sender bytes.
+The CLI defaults to zero peer-discovery grace so the first receiver can
+request from the sender immediately. A positive `--peer-grace` delays the
+sender's participation in source selection.
 
 Default per-peer window is2, configurable1–4. At most5 source/peer links exist
 per endpoint, so at most20 requests can be outstanding (default10). Each link
@@ -162,8 +160,7 @@ hardware/filesystem stalls are not claimed to be interruptible network deadlines
 
 Scheduler counters include `VerifiedSpeedSamples`, `SpeedProbes`,
 `SenderRequests` and `PeerRequests`. `SpeedProbes` counts initial/idle real-chunk
-trials; it does not represent extra synthetic files. `auto-transfer` also no
-longer runs separate preflight engine probes.
+trials on the requested file.
 No remote peer identities or per-channel timing material are emitted.
 
 `bytes_from_sender` and `bytes_from_peers` count only newly verified unique file

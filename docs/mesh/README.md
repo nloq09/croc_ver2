@@ -1,13 +1,10 @@
 # Experimental mesh operations
 
-Mesh is opt-in. Mesh requires an upgraded relay and
-updated clients. The sender and each receiver keep one connection to a shared
-group room for coordination and chunks. Historical phase reports below describe
-earlier transports.
-
-For probe-free native/mesh selection before a file transfer, see
-[`auto-transfer`](auto-transfer.md). It uses an a1 invitation and keeps the
-same room through selection and delivery.
+`mesh-transfer` sends to a group using an upgraded relay and updated clients.
+The sender and each receiver keep one connection to a shared room for
+coordination and chunks. The first admitted receiver starts downloading, and
+later receivers can join whenever a slot is available. Historical phase
+reports below describe earlier transports.
 
 ## Commands and versions
 
@@ -27,20 +24,21 @@ $env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
 $env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
 .\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --scalable --listen dataset.bin --mesh-max-peers 20 --max-upload-rate 8MiB/s --duration 20m
 
-# B: receiver, then explicitly consent to serving verified chunks.
+# B: receiver. Verified chunks are shared automatically while connected.
 $env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
 $env:CROC_SECRET = 'm4-PASTE_INVITATION_HERE'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-B --mesh-max-peers 20 --seed --max-upload-rate 1MiB/s --seed-concurrency 2 --duration 20m
+.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-B --max-upload-rate 1MiB/s --seed-concurrency 2 --duration 20m
 
 # C/D/others: separate output directories and independent processes.
 $env:CROC_SECRET = 'm4-PASTE_SAME_INVITATION_HERE'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-C --mesh-max-peers 20 --resume --duration 20m
+.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-C --resume --duration 20m
 ```
 
-`--max-peers` and `--mesh-max-peers` are aliases. Set the same capacity on each
-endpoint. Admission stays bounded; start large groups in waves or wait for each
-`admitted` line before starting the next receiver. Seed is off by default, and
-the aggregate payload ceiling is1MiB/s by default. `--per-link-upload-rate` and
+`--max-peers` and `--mesh-max-peers` are aliases for setting the sender's
+room capacity. Start large groups in waves or wait for each `admitted` line
+before starting the next receiver. Every receiver serves verified chunks
+while connected, even after completion. The default aggregate payload ceiling
+is 1 MiB/s. `--per-link-upload-rate` and
 the existing global `--throttleUpload` further restrict each link. `0` explicitly
 removes a rate ceiling. `--seed-concurrency` allows1–4 serving workers per link;
 request window `--inflight` stays1–4. Set `--request-timeout` up to10s for low
@@ -59,8 +57,8 @@ within at most60s (default30s) and are renewed only by the live authority.
 The scalable coordinator uses a deterministic degree-four ring over admitted
 receivers, connected through the private relay; it does not form190 peer pairs
 for20 receivers. The source retains one authenticated channel per receiver.
-Topology changes revoke old tickets before offering replacements. Non-seeding
-pairs are omitted. The scheduler scans a rotating512-chunk candidate window,
+Topology changes revoke old tickets before offering replacements.
+The scheduler scans a rotating 512-chunk candidate window,
 uses local rarity/load/failure scores, keeps only active request owners in its
 timeout set and wakes on received frames. Endgame is bounded to two owners.
 The native shared upload governor supplies token buckets and round-robin grants.
@@ -117,7 +115,7 @@ croc transfers can negotiate Tailcat direct/DERP separately.
 
 Use current clients and a group-capable relay for `m2-`, `m3-`, `m4-` and
 `a1-` sessions. For a directory or several files, package them in an archive
-before using `mesh-transfer` or `auto-transfer`.
+before using `mesh-transfer`.
 
 ## Deployment, troubleshooting and release gate
 

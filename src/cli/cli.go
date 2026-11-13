@@ -86,7 +86,6 @@ func newApp() *cli.App {
    Join a shared terminal:
       CROC_SECRET=six-word-invitation croc ssh`
 	app.Commands = []*cli.Command{
-		autoTransferCommand(),
 		meshControlCommand(),
 		meshTransferCommand(),
 		{
@@ -248,6 +247,9 @@ func newApp() *cli.App {
 	app.HideHelp = false
 	app.HideVersion = false
 	app.Action = func(c *cli.Context) error {
+		if c.Args().First() == "auto-transfer" {
+			return errors.New("auto-transfer was retired; use mesh-transfer for group sending")
+		}
 		if c.Args().First() == "serve" {
 			return errors.New("the web server has moved to the standalone croc-web binary")
 		}
@@ -777,7 +779,7 @@ func send(c *cli.Context) (err error) {
 		return codephrase.ErrRetiredMultiCode
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
-		return errors.New("auto invitation requires auto-transfer; not file send")
+		return codephrase.ErrRetiredAutoCode
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file send")
@@ -1150,7 +1152,7 @@ Run croc with no argument and paste the link at the prompt, or use:
 		return codephrase.ErrRetiredMultiCode
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
-		return errors.New("auto invitation requires auto-transfer; not file receive")
+		return codephrase.ErrRetiredAutoCode
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
 		return errors.New("mesh control invitation requires mesh-control; not file receive")

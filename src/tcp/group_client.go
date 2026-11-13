@@ -16,9 +16,9 @@ import (
 type GroupPurpose byte
 
 const (
-	GroupAuto GroupPurpose = iota + 1
-	GroupMesh
-	GroupPeer
+	// Value 1 was used by the retired automatic transfer protocol.
+	GroupMesh GroupPurpose = 2
+	GroupPeer GroupPurpose = 3
 )
 
 // Group multiplexes opaque streams over one authenticated relay connection.

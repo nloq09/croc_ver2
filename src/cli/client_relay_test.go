@@ -12,11 +12,15 @@ import (
 )
 
 func TestRetiredMultiCodeRejectedBeforeNetwork(t *testing.T) {
-	for _, prefix := range []string{"m1-", "mc1-"} {
+	for prefix, want := range map[string]error{
+		"m1-":  codephrase.ErrRetiredMultiCode,
+		"mc1-": codephrase.ErrRetiredMultiCode,
+		"a1-":  codephrase.ErrRetiredAutoCode,
+	} {
 		t.Setenv("CROC_SECRET", prefix+strings.Repeat("a", 64))
 		err := newApp().RunContext(context.Background(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
-		if !errors.Is(err, codephrase.ErrRetiredMultiCode) {
-			t.Fatalf("%s: expected retired invitation error, got %v", prefix, err)
+		if !errors.Is(err, want) {
+			t.Fatalf("%s: expected %v, got %v", prefix, want, err)
 		}
 	}
 }

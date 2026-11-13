@@ -28,13 +28,12 @@ For more information about `croc`, see [my blog post](https://schollz.com/tinker
 ## Multi-receiver group room
 
 The sender and each receiver use one TCP connection to the same room on an
-upgraded croc relay. Use `mesh-transfer` to allow new receivers while the
-sender is online, or `auto-transfer` to start with a fixed receiver cohort and
-choose sender-only or peer-assisted delivery.
+upgraded croc relay. Use `mesh-transfer` for group transfers. Receivers start
+as they join, and new receivers can join while the sender is online and the
+room has space.
 
-The retired `send --multi` and `send --mesh` flags and `m1-` invitations belong
-to the earlier multi-room implementation. For a new group session, use the
-commands below. For a regular one-to-one transfer, use `croc send`.
+Start a new mesh session to replace an old `m1-` or `a1-` invitation.
+For a regular one-to-one transfer, use `croc send`.
 
 See the [Vietnamese technical documentation](docs/vi/README.md) for transfer
 flows, source references, and the historical change inventory.
@@ -61,18 +60,18 @@ Use its `m2-` invitation with `mesh-control`. See the
 ```sh
 croc --relay YOUR_RELAY:9009 mesh-transfer --listen dataset.bin --max-peers 2 --duration 90s
 # Export CROC_SECRET with the displayed m3- invitation in receiver terminals.
-croc --relay YOUR_RELAY:9009 mesh-transfer --out received-B --seed --duration 60s
-# Start C after B completes; B remains online to seed verified chunks.
+croc --relay YOUR_RELAY:9009 mesh-transfer --out received-B --duration 60s
+# C can join at any time while the room has space.
 croc --relay YOUR_RELAY:9009 mesh-transfer --out received-C --duration 40s
 ```
 
 `mesh-transfer` sends actual peer DATA over authenticated private-relay links.
 It verifies every chunk before temporary-file writes, rehashes seed reads and
 publishes only after full SHA256 verification, without replacing an existing file.
-The MVP supports one regular file up to32MiB; seed consent is off by default.
-It uses a different command from `mesh-control`, with explicit `m3-`/
-`mesh-chunks-v1` negotiation. See [working commands, measured A/B/C and baseline](docs/mesh/phase-03.md)
-and [protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
+The MVP supports one regular file up to 32 MiB with `m3-`/`mesh-chunks-v1`.
+Every receiver shares verified chunks while connected, including after its
+file is complete. It can leave with Ctrl+C. See the
+[protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
 
 ### Mesh churn and verified restart (phase 04)
 
@@ -90,8 +89,8 @@ There is no offline join or renewal. Missing chunks produce an explicit
 membership. Revocation cannot erase bytes already downloaded or instantly reach
 offline nodes; surviving tickets remain valid only until their expiry.
 
-Mesh supports1–10 receivers (`--max-peers` on all endpoints). Seed stays opt-in,
-with a default shared 1 MiB/s payload ceiling. `--max-upload-rate`,
+For m3, set the sender's room capacity with `--max-peers` (1–10, default 5).
+The default shared upload ceiling is 1 MiB/s. `--max-upload-rate`,
 `--per-link-upload-rate` and the existing global `--throttleUpload` apply to
 the group upload scheduler. Mesh resume uses 32 KiB chunk IDs.
 See [commands, limits and real fault tests](docs/mesh/phase-04.md).
@@ -100,8 +99,8 @@ See [commands, limits and real fault tests](docs/mesh/phase-04.md).
 
 `mesh-transfer --scalable` negotiates `m4-`/`mesh-chunks-v2`: one file up to
 2GiB,20 receivers, a bounded degree-four peer graph and at most30minutes.
-Use `--mesh-max-peers 20` on all endpoints. Legacy m3 keeps its original limits.
-Seeding stays opt-in with a default shared1MiB/s payload ceiling;
+Use `--max-peers 20` on the sender to allow up to 20 receivers.
+Receiver sharing uses a default shared upload ceiling of 1 MiB/s.
 `--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
 status. Control and peer traffic share one group room on an upgraded relay;
 `--mesh-relay-only=false` fails explicitly. Tailcat direct/DERP is available for ordinary one-to-one transfers.
@@ -112,19 +111,6 @@ See the [operations, threat model and CLI](docs/mesh/README.md),
 [experimental release checklist](docs/mesh/release-checklist.md).
 `compose.mesh.yml` provides a hardened private relay; the separate isolated
 netem laboratory tests packet loss without changing public infrastructure.
-
-### Experimental automatic distribution
-
-`croc --relay YOUR_RELAY:9009 auto-transfer --listen dataset.bin --receivers 5`
-uses an `a1-` invitation, waits for the authenticated cohort and chooses
-sender-only or mesh delivery before sending the requested file. A heuristic
-uses cohort size, seed consent, file size and the configured upload ceiling;
-mesh source-speed learning uses verified chunks of the requested file itself.
-Receivers use `croc --relay YOUR_RELAY:9009 auto-transfer --out received --seed`
-to consent to peer upload. The sender and each receiver keep one connection
-to the same group room for the entire transfer. Auto-transfer requires an
-upgraded relay.
-See [commands, decision policy and source fallback](docs/mesh/auto-transfer.md).
 
 ![Example](src/install/customization.gif)
 

@@ -1,8 +1,4 @@
-"""Measure real A->B->C file payload and an independent no-seeding baseline.
-
-Each case owns a private relay and three separate CLI processes. No public
-services, no synthetic payload counters, and no plaintext/secret logs printed.
-"""
+"""Verify partial room occupancy, late admission, and automatic peer uploads."""
 import argparse
 import hashlib
 import json
@@ -17,7 +13,7 @@ import tempfile
 import time
 
 
-def run_case(binary, payload, seed, timeout):
+def run_case(binary, payload, timeout, relay_binary=None):
     children, logs = [], []
     code, password = 'm3-' + secrets.token_hex(32), secrets.token_hex(32)
     started = time.monotonic()
@@ -32,7 +28,8 @@ def run_case(binary, payload, seed, timeout):
             env.update(CROC_SECRET=code, CROC_PASS=password, CROC_NO_UPDATE_CHECK='1')
             log = (root / (name + '.log')).open('wb')
             logs.append(log)
-            child = subprocess.Popen([binary, *argv], cwd=root, env=env, stdin=subprocess.DEVNULL,
+            executable = relay_binary if name == 'relay' and relay_binary else binary
+            child = subprocess.Popen([executable, *argv], cwd=root, env=env, stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=log)
             children.append(child)
             return child
@@ -65,7 +62,7 @@ def run_case(binary, payload, seed, timeout):
                 sock.close()
             address = f'127.0.0.1:{ports[0]}'
             start('relay', ['relay', '--host', '127.0.0.1', '--ports', ','.join(map(str, ports)),
-                            '--source-join-limit', '256', '--max-pending-handshakes', '128',
+                            '--source-join-limit', '3', '--max-pending-handshakes', '128',
                             '--max-pending-handshakes-per-source', '128'])
 
             def ready():
@@ -80,15 +77,20 @@ def run_case(binary, payload, seed, timeout):
             source.write_bytes(payload)
             expected = hashlib.sha256(payload).hexdigest()
             common = ['--relay', address, '--no-update-check', 'mesh-transfer']
-            sender = start('A', [*common, '--listen', str(source), '--max-peers', '2', '--duration', '60s'])
+            sender = start('A', [*common, '--listen', str(source), '--max-peers', '5', '--duration', '60s'])
+            if relay_binary:
+                if (sender.wait(timeout=15) == 0 or 'relay supports pairwise rooms only' not in text('A')
+                        or 'Mesh transfer ready:' in text('A')):
+                    raise AssertionError('stock relay did not reject group transfer before admission')
+                print('PASS: stock relay rejects group transfer before admission')
+                return dict(group_admitted=False, reported_upgrade_required=True)
             wait_for(lambda: 'Mesh transfer ready:' in text('A'), 'sender readiness')
-            flags = ['--seed'] if seed else []
-            receiver_b = start('B', [*common, '--out', str(root / 'B'), '--duration', '35s', *flags])
-            wait_for(lambda: 'Mesh file verified and published' in text('B'), 'A to B verified file')
-            receiver_c = start('C', [*common, '--out', str(root / 'C'), '--duration', '30s'])
+            receiver_b = start('B', [*common, '--out', str(root / 'B'), '--duration', '35s'])
+            wait_for(lambda: 'Mesh file verified and published' in text('B'), 'first receiver finished before room filled')
+            if receiver_b.poll() is not None:
+                raise AssertionError('first receiver stopped before a late receiver could request its chunks')
+            start('C', [*common, '--out', str(root / 'C'), '--duration', '30s'])
             wait_for(lambda: 'Mesh file verified and published' in text('C'), 'C assembled verified file')
-            if receiver_c.wait(timeout=5) != 0:
-                raise AssertionError('C failed after publication')
             for name in ('B', 'C'):
                 with (root / name / 'payload.bin').open('rb') as file:
                     if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
@@ -99,8 +101,7 @@ def run_case(binary, payload, seed, timeout):
             required_source = b['bytes_from_sender'] + c['bytes_from_sender']
             wait_for(lambda: stats('A') and stats('A')['payload_bytes_sent'] >= required_source,
                      'settled measured source writes')
-            if seed:
-                wait_for(lambda: stats('B')['payload_bytes_sent'] >= c['bytes_from_peers'], 'settled B to C writes')
+            wait_for(lambda: stats('B')['payload_bytes_sent'] >= c['bytes_from_peers'], 'settled B to C writes')
             a, b = stats('A'), stats('B')
             if b['bytes_from_sender'] != len(payload) or c['bytes_from_sender'] + c['bytes_from_peers'] != len(payload):
                 raise AssertionError('unique payload accounting mismatch')
@@ -111,13 +112,9 @@ def run_case(binary, payload, seed, timeout):
                 log = text(name)
                 if code in log or password in log or address in log or re.search(r'\b[0-9a-f]{64}\b', log):
                     raise AssertionError('receiver status leaked private identifiers')
-            if not seed and c['bytes_from_peers'] != 0:
-                raise AssertionError('non-seeding baseline used peer payload')
-            if not seed and a['payload_bytes_sent'] != 2 * len(payload):
-                raise AssertionError('baseline source payload mismatch')
-            if seed and (c['bytes_from_peers'] <= 0 or b['payload_bytes_sent'] < c['bytes_from_peers']):
+            if c['bytes_from_peers'] <= 0 or b['payload_bytes_sent'] < c['bytes_from_peers']:
                 raise AssertionError('no measured live B to C payload')
-            return dict(seed_enabled=seed, file_bytes=len(payload), chunks=expected_chunks,
+            return dict(room_capacity=5, receivers=2, file_bytes=len(payload), chunks=expected_chunks,
                         sha256=expected, A=a, B=b, C=c, peer_bytes_received=c['bytes_from_peers'],
                         wall_seconds=time.monotonic() - started)
         finally:
@@ -143,22 +140,17 @@ def main():
         parser.error('timeout must be 30..90 seconds per case')
     binary = str(Path(args.binary).resolve())
     payload = hashlib.shake_256(b'croc mesh phase03 binary fixture').digest(100 * 32768 - 13)
-    mesh = run_case(binary, payload, True, args.timeout)
-    baseline = run_case(binary, payload, False, args.timeout)
-    saved = baseline['A']['payload_bytes_sent'] - mesh['A']['payload_bytes_sent']
-    if saved <= 0:
-        raise AssertionError('no measured sender payload savings in this scenario')
-    report = dict(platform=platform.platform(), mesh=mesh, baseline=baseline,
-                  peer_bytes_received=mesh['peer_bytes_received'], sender_bytes_saved=saved,
+    mesh = run_case(binary, payload, args.timeout)
+    report = dict(platform=platform.platform(), mesh=mesh,
+                  peer_bytes_received=mesh['peer_bytes_received'],
                   byte_metric='uncompressed file payload; excludes JSON/base64, AEAD and TCP overhead',
-                  conditions='two receivers, B verified first then C joins; same fixture and private relay configuration',
+                  conditions='two receivers in a five-slot room; B verified first, then C joins; no seed flag; three relay admissions',
                   binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest())
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + '\n')
     print('PASS: A to B, real B to C DATA, 100 verified chunks, assembled SHA256 matches')
     print('peer_bytes_received', report['peer_bytes_received'])
-    print('sender_bytes_saved', saved)
     print('SHA256', mesh['sha256'])
 
 

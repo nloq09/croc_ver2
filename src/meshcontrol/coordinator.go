@@ -70,8 +70,7 @@ type Options struct {
 	// ContinuePeers retains only existing signed, expiring pair leases if the
 	// source connection disappears. No offline join, renewal or new authority.
 	ContinuePeers bool
-	// Group borrows the member connection already opened by auto-transfer.
-	// Standalone mesh commands create or join their own group.
+	// Group optionally borrows an authenticated room connection.
 	Group *tcp.Group
 }
 

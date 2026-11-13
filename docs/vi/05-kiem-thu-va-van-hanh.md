@@ -4,8 +4,8 @@
 
 ## Chạy thử bản phòng nhóm
 
-Bản build này mặc định dùng VPS `54.252.249.132:19009` cho `auto-transfer`,
-`mesh-transfer`, `mesh-control` và `relay-check`. Đặt `CROC_PASS` theo mật khẩu
+Bản build này mặc định dùng VPS `54.252.249.132:19009` cho `mesh-transfer`,
+`mesh-control` và `relay-check`. Đặt `CROC_PASS` theo mật khẩu
 của relay. Khi thử cục bộ như bên dưới, dùng `--relay 127.0.0.1:9009` để đổi
 địa chỉ. Biến `CROC_RELAY` cũng có thể đặt relay khác.
 
@@ -16,21 +16,21 @@ go build -o bin/croc.exe .
 .\bin\croc.exe relay --host 127.0.0.1 --ports 9009,9010
 ```
 
-Ở cửa sổ sender, chọn file thật từ 1 MiB nếu muốn thử nhánh mesh. Lệnh sau đợi đúng ba receiver.
+Ở cửa sổ sender, mở phòng tối đa ba receiver. Receiver đầu tiên tải ngay khi vào.
 
 ```powershell
 Remove-Item Env:CROC_SECRET -ErrorAction SilentlyContinue
-.\bin\croc.exe --relay 127.0.0.1:9009 auto-transfer --listen file.zip --receivers 3
+.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --scalable --listen file.zip --max-peers 3 --duration 10m
 ```
 
-Mỗi receiver dùng mã `a1-…` do sender in, một cửa sổ và một thư mục đích riêng. Thay `received-1` bằng `received-2` và `received-3` cho hai máy còn lại. Bật `--seed` trên ít nhất hai receiver để ca này đủ điều kiện chọn mesh.
+Mỗi receiver dùng mã `m4-…` do sender in. Nếu thử trên cùng máy, dùng một thư mục đích riêng cho mỗi receiver. Giữ cửa sổ mở sau khi tải xong để chia sẻ chunk cho người đến sau. Nhấn Ctrl+C để rời.
 
 ```powershell
-$env:CROC_SECRET = 'a1-MA_MOI_TU_SENDER'
-.\bin\croc.exe --relay 127.0.0.1:9009 auto-transfer --out received-1 --seed
+$env:CROC_SECRET = 'm4-MA_MOI_TU_SENDER'
+.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-1 --duration 10m
 ```
 
-Khi chạy trên các máy khác nhau, thay `127.0.0.1` bằng địa chỉ relay mà mọi máy truy cập được. Để nhận người mới giữa phiên, dùng `mesh-transfer` và `--max-peers`. [Lệnh mesh độc lập](../mesh/README.md#commands-and-versions)
+Khi dùng VPS mặc định, bỏ `--relay 127.0.0.1:9009` ở cả hai lệnh. Người mới có thể dùng cùng mã mời nếu sender còn chạy và phòng còn chỗ. [Lệnh mesh](../mesh/README.md#commands-and-versions)
 
 ## Đưa relay lên VPS Ubuntu
 
@@ -42,23 +42,22 @@ Khi chạy trên các máy khác nhau, thay `127.0.0.1` bằng địa chỉ rela
 ## Tái hiện kiểm thử
 
 ```powershell
-go test -race -timeout 150s ./src/tcp ./src/meshcontrol ./src/autotransfer
-go test -race -timeout 90s ./src/cli -run 'Test(Auto|MeshControlFlag|MeshTransferFlag|ClientRelay|MultiFlag)'
+go test -race -timeout 150s ./src/tcp ./src/meshcontrol ./src/meshexchange
+go test -race -timeout 90s ./src/cli -run 'Test(Mesh|ClientRelay|Retired)'
 
 go build -o bin/croc.exe .
-python -B scripts/auto_transfer_e2e.py --binary bin/croc.exe --output tmp/group-relay-e2e.json
+python -B scripts/mesh_exchange_e2e.py --binary bin/croc.exe --output tmp/group-relay-e2e.json
 python -B scripts/mesh_control_e2e.py --binary bin/croc.exe --output tmp/group-mesh-control.json
 python -B scripts/mesh_resilience_e2e.py --binary bin/croc.exe --output tmp/group-mesh-resilience.json
 python -B scripts/stock_relay_e2e.py --binary bin/croc.exe --output tmp/group-stock-compatibility.json
 ```
 
-- [auto_transfer_e2e.py](../../scripts/auto_transfer_e2e.py) chạy sáu ca auto với lựa chọn native/mesh, đối chiếu SHA-256 và xác nhận kết thúc. Relay loopback chỉ cấp tổng cộng `N + 1` lượt vào cho N receiver và một sender, giúp phát hiện các đường vô tình mở thêm phòng hoặc kết nối.
 - [mesh_control_e2e.py](../../scripts/mesh_control_e2e.py) kiểm tra kết nạp, liên kết peer, metadata, heartbeat, mã mời sai và thu hồi seed.
-- [mesh_exchange_e2e.py](../../scripts/mesh_exchange_e2e.py) kiểm tra truyền chunk giữa receiver và đối chiếu tải từ sender. [mesh_resilience_e2e.py](../../scripts/mesh_resilience_e2e.py) mô phỏng receiver rời, tải lại sau lỗi và sender mất kết nối.
-- [stock_relay_e2e.py](../../scripts/stock_relay_e2e.py) build relay croc gốc từ commit cố định, kiểm tra `auto-transfer` báo cần relay nhóm, rồi chạy gửi một-một. Script cần lịch sử Git chứa commit gốc và Python hỗ trợ `tarfile.extractall(filter='data')`.
+- [mesh_exchange_e2e.py](../../scripts/mesh_exchange_e2e.py) kiểm tra hai receiver trong phòng năm chỗ, người đến sau lấy chunk từ người đã tải xong và cả hai file khớp SHA-256. Relay loopback giới hạn ba lượt vào, gồm sender. [mesh_resilience_e2e.py](../../scripts/mesh_resilience_e2e.py) mô phỏng receiver rời, tải lại sau lỗi và sender mất kết nối.
+- [stock_relay_e2e.py](../../scripts/stock_relay_e2e.py) build relay croc gốc từ commit cố định, kiểm tra `mesh-transfer` báo cần relay nhóm, rồi chạy gửi một-một. Script cần lịch sử Git chứa commit gốc và Python hỗ trợ `tarfile.extractall(filter='data')`.
 - [mesh_benchmark.py](../../scripts/mesh_benchmark.py) đối chiếu tải từ sender và chia sẻ chunk trong phòng nhóm.
 
-## Bằng chứng ở mốc phòng nhóm
+## Kết quả lịch sử ở mốc `c33dc11d`
 
 - Sáu ca auto cục bộ qua hết, với **18 file đích khớp SHA-256**. Bốn ca chọn native và ghi nhận 0 byte upload từ receiver. Hai ca chọn mesh và ghi nhận dữ liệu từ peer.
 - Một ca mesh riêng với **20 receiver** nhận đủ file 1 MiB, giới hạn tổng lượt vào room là **21**, gồm sender. Ca này xác nhận quy mô và cách dùng phòng, không phải phép đo tốc độ Internet.
@@ -70,8 +69,8 @@ Các báo cáo [native multi](../benchmarks/) và [mesh](../mesh/benchmarks/) đ
 
 ## Đọc lỗi khi chạy
 
-- **Relay chỉ hỗ trợ pairwise hoặc báo group protocol unavailable.** Xác nhận tiến trình đang chạy từ binary mới. Cùng số phiên bản croc có thể xuất hiện ở hai binary khác commit, nên thử một phiên auto thật để kiểm tra giao thức nhóm.
-- **Group full hoặc relay admission rate limited.** Kiểm tra `--max-peers`, số kết nối và hạn mức theo IP/room. Với auto, `--receivers` là số người sender sẽ chờ và chốt từ đầu.
+- **Relay chỉ hỗ trợ pairwise hoặc báo group protocol unavailable.** Dùng `relay-check` để kiểm tra giao thức nhóm trên relay đang chạy.
+- **Group full hoặc relay admission rate limited.** Kiểm tra `--max-peers` trên sender, số kết nối và hạn mức theo IP/room. Receiver tải xong vẫn giữ chỗ cho tới khi rời phòng.
 - **Receiver thiếu chunk khi sender rời.** `--continue-peers` phụ thuộc ticket còn hạn và nguồn chunk đã xác minh. Kiểm tra xem seeder còn hoạt động và còn đủ dữ liệu.
-- **File đích đã tồn tại.** Auto và mesh dùng cơ chế công bố không ghi đè. Chọn một thư mục đích khác hoặc tự kiểm tra file hiện có.
+- **File đích đã tồn tại.** Chọn một thư mục đích khác hoặc tự kiểm tra file hiện có. Mesh chỉ công bố file khi xác minh xong và bảo vệ file đích hiện có.
 - **Relay ở VPS không truy cập được.** Kiểm tra listener và log bằng `sudo ss -lntp` và `sudo journalctl -u croc-group-relay -n 30 --no-pager` nếu đã đặt tên unit là `croc-group-relay`. Đối chiếu cổng với firewall và địa chỉ `--relay`.

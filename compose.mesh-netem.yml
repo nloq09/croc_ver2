@@ -34,7 +34,7 @@ services:
       relay:
         condition: service_healthy
     # Run3samples/mode; small fixture is explicit, not a100MB/1GB claim.
-    command: ["--binary", "/croc", "--relay", "relay:9009", "--counts", "2", "--sizes", "4194304", "--modes", "mesh_baseline,mesh", "--repeats", "3", "--timeout", "180", "--output", "/reports/netem.json"]
+    command: ["--binary", "/croc", "--relay", "relay:9009", "--counts", "2", "--sizes", "4194304", "--modes", "mesh", "--repeats", "3", "--timeout", "180", "--output", "/reports/netem.json"]
     environment:
       CROC_PASS_FILE: /run/secrets/relay_password
       CROC_BENCH_SOURCE_REVISION: ${MESH_BENCH_REVISION:-unknown}

@@ -10,7 +10,7 @@ Các liên kết trong phần lịch sử mở snapshot cố định để giữ
 
 - [Relay và định tuyến phòng nhóm](../../src/tcp/group.go) xử lý tạo phòng, cấp ID và chuyển tiếp. [Ghép luồng trên một kết nối](../../src/tcp/group_client.go) cung cấp các luồng logic cho từng cặp.
 - [Kiểm tra relay](../../src/tcp/group_health.go) xác thực mật khẩu và thử mở một room nhóm. [Phân luồng tại relay](../../src/tcp/tcp.go) từ chối đường admission nhiều room cũ.
-- [Điều phối phía sender](../../src/meshcontrol/coordinator.go) và [receiver](../../src/meshcontrol/peer.go) chỉ mở luồng trên Group. [Điều khiển auto](../../src/autotransfer/control.go) chốt danh sách rồi chia sẻ chính Group đó với engine file.
+- [Lệnh mesh-transfer](../../src/cli/mesh_transfer.go) khởi tạo sender và receiver, bật chia sẻ cho mỗi receiver và giữ phiên sau khi xác minh xong file. [Điều phối phía sender](../../src/meshcontrol/coordinator.go) và [receiver](../../src/meshcontrol/peer.go) mở luồng trên Group.
 
 ## Bản đồ lịch sử tại `c33dc11d`
 

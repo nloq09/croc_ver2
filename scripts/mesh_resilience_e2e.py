@@ -98,11 +98,30 @@ def run_case(binary, payload, mode, timeout, previous=None):
             source.write_bytes(payload)
             expected = hashlib.sha256(payload).hexdigest()
             common = ['--relay', address, '--no-update-check', 'mesh-transfer']
-            a = start('A', [*common, '--listen', str(source), '--max-peers', '5',
-                            '--max-upload-rate', '8MiB/s', '--duration', '90s'])
+            sender = [*common, '--listen', str(source), '--max-peers', '5', '--duration', '90s']
+            rate = '256KiB/s' if mode == 'sender_restart' else '8MiB/s'
+            a = start('A', [*sender, '--max-upload-rate', rate])
             wait_for(lambda: 'Mesh transfer ready:' in text('A'), 'source readiness')
             receiver = ['--continue-peers', '--duration', '75s']
             seed = ['--max-upload-rate', '512KiB/s']
+            if mode == 'sender_restart':
+                args = [*common, '--out', str(root / 'C'), '--duration', '75s']
+                c = start('C1', args)
+                wait_for(lambda: stats('C1').get('verified_chunks', 0) >= 10, 'partial before restart')
+                crash(c)
+                crash(a)
+                code = 'm3-' + secrets.token_hex(32)
+                start('A2', [*sender, '--max-upload-rate', '8MiB/s'])
+                wait_for(lambda: 'Mesh transfer ready:' in text('A2'), 'fresh room')
+                start('C2', args)
+                wait_for(lambda: verified('C2'), 'automatic resume under new invitation')
+                final = stats('C2')
+                if not 0 < final['recovered_bytes'] < len(payload):
+                    raise AssertionError('receiver did not reuse the previous room’s verified bytes')
+                if final['recovered_bytes'] + final['bytes_from_sender'] != len(payload):
+                    raise AssertionError('sender did not send exactly the missing verified payload')
+                check_file('C')
+                return dict(case=mode, sha256=expected, final=final)
             if mode == 'previous_phase03':
                 old = start('old-peer', [*common, '--out', str(root / 'old-peer'), '--duration', '15s', '--seed'], previous)
                 wait_for(lambda: old.poll() is not None, 'historical client rejected by group room', expected_failure=old)
@@ -118,25 +137,25 @@ def run_case(binary, payload, mode, timeout, previous=None):
                 d = start('D', [*common, '--out', str(root / 'D'), *receiver, *seed])
                 wait_for(lambda: verified('D'), 'D verified seed')
                 check_file('D')
-            c = start('C1', [*common, '--out', str(root / 'C'), *receiver,
-                              '--resume', '--peer-grace', '10s'])
+            c = start('C1', [*common, '--out', str(root / 'C'), *receiver, '--peer-grace', '10s'])
             if mode == 'churn_resume':
                 wait_for(lambda: stats('C1').get('verified_chunks', 0) >= 20, 'C partial before abrupt crash')
                 before = stats('C1')
                 crash(c)
                 partials = list((root / 'C').glob('.croc-mesh-part-*'))
-                checkpoints = list((root / 'C' / '.croc-mesh-resume').glob('*.checkpoint'))
-                if len(partials) != 1 or len(checkpoints) != 1:
+                if len(partials) != 1:
                     raise AssertionError('crash did not preserve bounded resume state')
-                # Corrupt a previously verified chunk. Resume must rehash/re-fetch it.
+                # The fixture has no all-zero chunks. Change a byte in a chunk that was written.
                 with partials[0].open('r+b') as file:
-                    original = file.read(1)
-                    file.seek(0)
-                    file.write(bytes([original[0] ^ 1]))
-                if code.encode() in checkpoints[0].read_bytes() or password.encode() in checkpoints[0].read_bytes():
-                    raise AssertionError('checkpoint leaked secret')
-                c = start('C2', [*common, '--out', str(root / 'C'), *receiver,
-                                  '--resume', '--peer-grace', '10s'])
+                    for offset in range(0, len(payload), 32768):
+                        chunk = file.read(32768)
+                        if chunk and chunk == payload[offset:offset + 32768]:
+                            file.seek(offset)
+                            file.write(bytes([chunk[0] ^ 1]))
+                            break
+                    else:
+                        raise AssertionError('no intact chunk in partial file')
+                c = start('C2', [*common, '--out', str(root / 'C'), *receiver, '--peer-grace', '10s'])
                 wait_for(lambda: stats('C2').get('recovered_bytes', 0) > 0, 'rehash and fresh admission')
                 wait_for(lambda: stats('C2').get('verified_chunks', 0) >= 40 and
                          stats('B').get('payload_bytes_sent', 0) > 0, 'B departure at40percent')
@@ -208,7 +227,7 @@ def main():
         parser.error('--interop-only requires --previous')
     previous = str(Path(args.previous).resolve()) if args.previous else None
     payload = hashlib.shake_256(b'croc mesh phase04 resilience binary fixture').digest(100*32768-19)
-    modes = [] if args.interop_only else ['churn_resume', 'source_offline', 'insufficient']
+    modes = [] if args.interop_only else ['churn_resume', 'source_offline', 'insufficient', 'sender_restart']
     if previous:
         modes.append('previous_phase03')
     results = [run_case(binary, payload, mode, args.timeout, previous) for mode in modes]

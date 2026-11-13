@@ -29,6 +29,7 @@ type Store struct {
 	source      bool
 	bad         []bool
 	persistence *persistence
+	keepPartial bool
 	recovered   int64
 }
 
@@ -90,21 +91,17 @@ func newReceiveStore(t *mesh.TrustedManifest, directory string) (*Store, error) 
 		root.Close()
 		return nil, ErrStore
 	}
-	if e = root.MkdirAll(path.Dir(m.Files[0].Path), 0700); e != nil {
+	entry := m.Files[0]
+	if e = prepareDestination(root, entry.Path); e != nil {
 		root.Close()
 		return nil, e
 	}
-	ok, e := root.CanPublishNew(path.Dir(m.Files[0].Path))
-	if e != nil || !ok {
-		root.Close()
-		return nil, ErrStore
-	}
-	f, name, e := root.CreateTemp(path.Dir(m.Files[0].Path), ".croc-mesh-part-", 0600)
+	f, name, e := root.CreateTemp(path.Dir(entry.Path), ".croc-mesh-part-", 0600)
 	if e != nil {
 		root.Close()
 		return nil, e
 	}
-	if e = f.Truncate(m.Files[0].Size); e != nil {
+	if e = f.Truncate(entry.Size); e != nil {
 		f.Close()
 		root.Remove(name)
 		root.Close()
@@ -117,7 +114,18 @@ func newReceiveStore(t *mesh.TrustedManifest, directory string) (*Store, error) 
 		root.Close()
 		return nil, e
 	}
-	return &Store{trusted: t, entry: m.Files[0], verified: v, file: f, root: root, staged: name, bad: make([]bool, m.Files[0].ChunkCount)}, nil
+	return &Store{trusted: t, entry: entry, verified: v, file: f, root: root, staged: name, bad: make([]bool, entry.ChunkCount)}, nil
+}
+
+func prepareDestination(root *receivefs.Root, name string) error {
+	dir := path.Dir(name)
+	if err := root.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if ok, err := root.CanPublishNew(dir); err != nil || !ok {
+		return ErrStore
+	}
+	return nil
 }
 
 type fileSink struct{ file *os.File }
@@ -217,13 +225,15 @@ func (s *Store) Close() error {
 	var result error
 	if s.persistence != nil && s.file != nil {
 		result = s.flushLocked(true)
+	} else if s.keepPartial && !s.published && s.file != nil {
+		result = s.file.Sync()
 	}
 	if s.file != nil {
 		result = errors.Join(result, s.file.Close())
 		s.file = nil
 	}
 	if s.root != nil {
-		if s.staged != "" && s.persistence == nil {
+		if s.staged != "" && s.persistence == nil && !s.keepPartial {
 			result = errors.Join(result, s.root.Remove(s.staged))
 			s.staged = ""
 		}

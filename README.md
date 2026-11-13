@@ -75,12 +75,13 @@ file is complete. It can leave with Ctrl+C. See the
 
 ### Mesh churn and verified restart (phase 04)
 
-Add `--resume` on a `mesh-transfer` receiver to retain an encrypted checkpoint
-after interruption. Restart with the same `CROC_SECRET`, output directory and
-still-running sender. A fresh admission is required; every reused disk chunk is
-hashed against the sender-authenticated manifest before HAVE or seeding.
-Mesh checkpoints expire after five minutes and do not restore authority after
-a sender restart. An existing final file is reused only if its entire SHA256 matches.
+Mesh receivers keep partial files by default. Run the receiver again in the
+same output directory with the current invitation. If the sender restarted,
+use its new invitation. The receiver authenticates the current manifest and
+rehashes local chunks before requesting the missing parts or sharing them.
+Reuse requires the same destination filename and file contents. An existing
+final file is reused only if its entire SHA256 matches. Use `--resume=false`
+to disable partial-file reuse and retention for a run.
 
 `--continue-peers` optionally keeps already authorized pair links when the
 source disconnects, bounded by their existing signed ticket expiry (default30s).

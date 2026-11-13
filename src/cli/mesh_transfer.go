@@ -30,7 +30,7 @@ func meshTransferCommand() *cli.Command {
 		&cli.BoolFlag{Name: "mesh-relay-only", Value: true, Usage: "use the relay group room for peer traffic; disabling is unsupported"},
 		&cli.BoolFlag{Name: "metrics", Value: true, Usage: "emit redacted aggregate JSON status"},
 		&cli.IntFlag{Name: "seed-concurrency", Value: 2, Usage: "bounded seed workers per link,1..4"},
-		&cli.BoolFlag{Name: "resume", Usage: "keep encrypted checkpoint and rehash partial chunks after fresh admission"},
+		&cli.BoolFlag{Name: "resume", Value: true, Usage: "receiver: automatically reuse verified chunks from earlier attempts; --resume=false disables resume"},
 		&cli.BoolFlag{Name: "continue-peers", Usage: "receiver: continue on existing authorized peer links until their signed tickets expire if source disconnects"},
 		&cli.StringFlag{Name: "max-upload-rate", Value: "1MiB/s", Usage: "aggregate seed payload ceiling shared by all links; 0 unlimited"},
 		&cli.StringFlag{Name: "per-link-upload-rate", Value: "0", Usage: "optional payload ceiling per mesh link; uses native multi scheduler"},
@@ -75,7 +75,7 @@ func runMeshTransfer(c *cli.Context) error {
 	if c.IsSet("seed") && !c.Bool("seed") {
 		return errors.New("mesh-transfer receivers always share verified chunks while connected")
 	}
-	if isSender && (c.Bool("seed") || c.Bool("resume") || c.Bool("continue-peers")) {
+	if isSender && (c.Bool("seed") || c.IsSet("resume") || c.Bool("continue-peers")) {
 		return errors.New("sender cannot use receiver seed, resume or continue-peers options")
 	}
 	config := meshexchange.Config{Scalable: scalable, SeedConcurrency: c.Int("seed-concurrency"), Inflight: c.Int("inflight"), RequestTimeout: c.Duration("request-timeout"), PeerGrace: c.Duration("peer-grace"), Endgame: true}
@@ -124,7 +124,8 @@ func runMeshTransfer(c *cli.Context) error {
 	}
 	defer budget.Close()
 	config.Upload, config.ReleaseUpload = budget.Acquire, budget.ReleaseLink
-	if c.Bool("resume") {
+	if !isSender && c.Bool("resume") {
+		config.AutoResume = true
 		config.ResumeSecret = code
 	}
 	controlConfig := meshcontrol.Config{MaxPeers: maxPeers}

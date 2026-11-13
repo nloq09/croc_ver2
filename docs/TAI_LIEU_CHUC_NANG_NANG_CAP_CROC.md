@@ -4,7 +4,7 @@
 
 Croc giúp gửi file giữa các máy bằng mã mời. Một máy chạy lệnh gửi, các máy nhận nhập mã để kết nối. Croc Ver2 bổ sung cách gửi một file cho nhiều máy trong một phòng. Các máy nhận có thể chia sẻ từng phần file cho nhau trong lúc phiên còn chạy.
 
-**Mốc so sánh** Croc gốc `v11.6.4` ở commit `f4cfdc17` và bản dự án ở `73f91179`. Git xác nhận bản gốc là tổ tiên của bản dự án. Các đoạn Go dưới đây được lấy từ bản dự án. [Diff hai mốc](https://github.com/nloq09/croc_ver2/compare/f4cfdc17...73f91179)
+**Mốc so sánh** Croc gốc `v11.6.4` ở commit `f4cfdc17` và bản dự án ở `73f91179`. Git xác nhận bản gốc là tổ tiên của bản dự án. Các đoạn Go trỏ vào mã hiện tại. Phần tải tiếp mô tả thay đổi sau mốc này. [Diff hai mốc](https://github.com/nloq09/croc_ver2/compare/f4cfdc17...73f91179)
 
 **Các chức năng đã xác minh**
 
@@ -15,7 +15,7 @@ Croc giúp gửi file giữa các máy bằng mã mời. Một máy chạy lện
 5. **Chia file, kiểm từng phần và ghép file đích.** File được chia thành các phần nhỏ gọi là chunk, thông thường 32 KiB.
 6. **Máy nhận tự chia sẻ phần đã có.** Máy nhận có thể phục vụ các chunk đã xác minh cho máy khác ngay trong lúc tải.
 7. **Tự chọn nguồn tải và đổi nguồn khi chậm.** Máy nhận chọn nguồn cho từng chunk dựa trên phần dữ liệu mỗi máy có và thời gian phục vụ quan sát được.
-8. **Tải tiếp sau khi máy nhận bị ngắt.** `--resume` lưu checkpoint, tức bản ghi để tìm lại file tạm và phiên đang tải.
+8. **Tải tiếp sau khi máy nhận bị ngắt.** Máy nhận tự tìm file dở trong cùng thư mục và kiểm lại từng chunk trước khi dùng.
 9. **Tiếp tục qua peer khi người gửi rời.** `--continue-peers` giữ các liên kết đã được cấp tới peer, tức các máy nhận có thể chia sẻ dữ liệu.
 10. **Mở nhóm lớn hơn và giới hạn tải lên.** Chế độ m4 hỗ trợ tối đa 20 máy nhận và một file tới 2 GiB theo giới hạn mã.
 11. **Kiểm tra kết nối giữa các máy bằng mesh-control.** Lệnh `mesh-control` kiểm tra các máy có tìm thấy nhau và trao đổi thông tin điều khiển được hay không.
@@ -59,7 +59,7 @@ Ví dụ giả định, An mở phòng 5 chỗ. Bình vào trước và tải ng
 
 **Đoạn 1 — Mở phòng và báo mã mời**
 
-[`src/cli/mesh_transfer.go` · `runMeshTransfer` · dòng 170–187](../src/cli/mesh_transfer.go#L170-L187)
+[`src/cli/mesh_transfer.go` · `runMeshTransfer` · dòng 171–188](../src/cli/mesh_transfer.go#L171-L188)
 
 ```go
 		endpoint, err := meshexchange.NewSource(ctx, envelope, c.String("listen"), config)
@@ -521,7 +521,7 @@ Ví dụ giả định, file dài 70 KiB có ba chunk gồm 32, 32 và 6 KiB. M�
 
 **Đoạn 3 — Công bố file đã nhận đủ**
 
-[`src/meshexchange/store.go` · `Store.Finalize` · dòng 185–204](../src/meshexchange/store.go#L185-L204)
+[`src/meshexchange/store.go` · `Store.Finalize` · dòng 193–212](../src/meshexchange/store.go#L193-L212)
 
 ```go
 func (s *Store) Finalize(ctx context.Context) error {
@@ -588,7 +588,7 @@ Ví dụ giả định, Bình tải xong trước. Chi vào cùng phòng và có
 
 **Đoạn 1 — Đăng ký chia sẻ và giữ vòng nhận**
 
-[`src/cli/mesh_transfer.go` · `runMeshTransfer` · dòng 207–229](../src/cli/mesh_transfer.go#L207-L229)
+[`src/cli/mesh_transfer.go` · `runMeshTransfer` · dòng 208–230](../src/cli/mesh_transfer.go#L208-L230)
 
 ```go
 	defer endpoint.Close()
@@ -625,7 +625,7 @@ Ví dụ giả định, Bình tải xong trước. Chi vào cùng phòng và có
 
 **Đoạn 2 — Đọc lại một phần trước khi phục vụ**
 
-[`src/meshexchange/store.go` · `Store.Read` · dòng 146–169](../src/meshexchange/store.go#L146-L169)
+[`src/meshexchange/store.go` · `Store.Read` · dòng 154–177](../src/meshexchange/store.go#L154-L177)
 
 ```go
 func (s *Store) Read(ctx context.Context, index int) ([]byte, error) {
@@ -767,7 +767,7 @@ Thông tin phần đã có → tính ETA và chọn nguồn → `REQUEST` → d�
 
 - **Trước** Croc gốc có một người gửi làm nguồn. Mesh giai đoạn đầu đã lập lịch chunk nhưng chưa có cách chọn nguồn theo mẫu phản hồi hiện tại.
 - **Sau** Bản này học thời gian phục vụ và xét nhiều nguồn. Các máy có thể bắt đầu ở vị trí khác nhau.
-- **Khác biệt dễ thấy** khi có peer tốt hơn, máy nhận có thể lấy từ peer và chuyển lại khi tình hình thay đổi. [Thay đổi chọn nguồn](https://github.com/nloq09/croc_ver2/commit/e95d05a8) · [Thứ tự bắt đầu](../src/meshexchange/endpoint.go#L295)
+- **Khác biệt dễ thấy** khi có peer tốt hơn, máy nhận có thể lấy từ peer và chuyển lại khi tình hình thay đổi. [Thay đổi chọn nguồn](https://github.com/nloq09/croc_ver2/commit/e95d05a8) · [Thứ tự bắt đầu](../src/meshexchange/endpoint.go#L328)
 
 **Tóm tắt để giải thích lại cho người khác**
 
@@ -777,116 +777,107 @@ Máy nhận biết máy nào có từng phần file. Nó cân nhắc thời gian
 
 **Chức năng này làm gì?**
 
-`--resume` lưu checkpoint, tức bản ghi để tìm lại file tạm và phiên đang tải. Khi chạy lại, chương trình xác thực với người gửi và kiểm tra lại bytes cũ trước khi dùng chúng.
+Máy nhận giữ file dở theo mặc định. Khi chạy lại với cùng thư mục đích, chương trình tự kiểm tra phần đã có và chỉ xin phần còn thiếu. Người gửi có thể mở lại phòng bằng mã mới nếu vẫn gửi cùng tên file và cùng nội dung.
 
 **Ví dụ dễ hình dung**
 
-Ví dụ giả định, Bình tắt chương trình ở giữa phiên. Bình mở lại với cùng mã, cùng thư mục và `--resume` khi An còn chạy. Những chunk còn nguyên có thể được dùng lại.
+Ví dụ giả định, Bình tải dở file của An. Cả hai tắt rồi chạy lại. Bình dùng mã mới của An và cùng thư mục nhận. Những chunk còn nguyên có thể dùng lại.
 
 **Luồng chạy từng bước**
 
-1. Bật `--resume` để endpoint có bí mật dùng mở và lưu checkpoint.
-2. `flushLocked` đồng bộ file tạm rồi mã hóa và ghi checkpoint.
-3. Sau khi chạy lại, `newPersistentStore` kiểm checkpoint theo manifest và đọc lại từng vị trí.
-4. `Restore` báo các chunk còn tốt cho scheduler. Máy nhận xin phần thiếu rồi kiểm toàn file.
+1. Máy nhận chạy `mesh-transfer`. Tải tiếp tự bật. Có thể dùng `--resume=false` để tắt cho lần chạy này.
+2. Máy nhận vào phiên bằng mã hiện tại và xác thực manifest của người gửi.
+3. `newAutoResumeStore` tìm file dở dựa trên tên file và SHA-256 toàn file. Mỗi file dở chỉ có một tiến trình được mở để ghi cùng lúc.
+4. `openAndVerifyPartial` đọc và kiểm hash từng chunk có trên đĩa. `Restore` đánh dấu các chunk đã kiểm cho bộ lập lịch. Những phần thiếu hoặc hỏng sẽ được xin lại.
 
 **Các đoạn code làm nên chức năng này**
 
-**Đoạn 1 — Lưu trạng thái tải dở**
+**Đoạn 1 — Tìm cùng một file dở ở phiên mới**
 
-[`src/meshexchange/checkpoint.go` · `Store.flushLocked` · dòng 158–185](../src/meshexchange/checkpoint.go#L158-L185)
-
-```go
-func (s *Store) flushLocked(force bool) error {
-	p := s.persistence
-	if p == nil || s.published || !force && time.Since(p.flushed) < 250*time.Millisecond {
-		return nil
-	}
-	if err := s.file.Sync(); err != nil {
-		return err
-	}
-	m := s.trusted.Snapshot()
-	cp := checkpoint{Version: 1, Swarm: m.Swarm, Digest: m.Digest, File: s.entry.ID, Path: s.entry.Path, Staged: s.staged, Size: s.entry.Size, ChunkSize: mesh.ChunkSize, Chunks: s.entry.ChunkCount, Created: p.created, Updated: time.Now(), Verified: make([]byte, (s.entry.ChunkCount+7)/8)}
-	for i := range s.entry.ChunkCount {
-		if s.verified.Has(mesh.ChunkID{File: s.entry.ID, Index: i}) && !s.bad[i] {
-			cp.Verified[i/8] |= 1 << uint(i%8)
-		}
-	}
-	plain, err := json.Marshal(cp)
-	if err != nil {
-		return err
-	}
-	wire, err := crypt.Encrypt(plain, p.key[:])
-	clear(plain)
-	if err != nil {
-		return err
-	}
-	if err = s.root.WriteFileAtomic(p.name, wire, 0600); err != nil {
-		return err
-	}
-	p.flushed = time.Now()
-```
-
-- **Dùng để** ghi metadata giúp mở lại file đang tải.
-- **Nhận vào** file tạm, tập chunk đã kiểm và khóa checkpoint.
-- **Cách chạy** bỏ qua khi đã publish hoặc mới lưu gần đây. Đồng bộ file, lập bitmap, mã hóa JSON rồi ghi bản ghi bằng thao tác nguyên tử.
-- **Kết quả** checkpoint mới trỏ đến file tạm hiện tại.
-- **Tiếp theo** lần chạy lại mở checkpoint sau khi xác thực phiên.
-- **Khi có lỗi** lỗi sync, mã hóa hoặc ghi được trả về.
-
-**Đoạn 2 — Đọc lại dữ liệu cũ**
-
-[`src/meshexchange/checkpoint.go` · `newPersistentStore` · dòng 119–144](../src/meshexchange/checkpoint.go#L119-L144)
+[`src/meshexchange/auto_resume.go` · `newAutoResumeStore` · dòng 37–59](../src/meshexchange/auto_resume.go#L37-L59)
 
 ```go
-		// Copy verified data to an exclusively owned new stage. Concurrent attempts
-		// never share a mutable file descriptor or overwrite one another's chunks.
-		buffer := make([]byte, mesh.ChunkSize)
-		for i := range s.entry.ChunkCount {
-			if err = ctx.Err(); err != nil {
-				return nil, err
-			}
-			offset, size, _ := bounds(s.entry, i)
-			if n, e := old.ReadAt(buffer[:size], offset); e != nil || n != size {
-				return nil, ErrCheckpoint
-			}
-			err = s.verified.Accept(ctx, mesh.ChunkID{File: s.entry.ID, Index: i}, buffer[:size], fileSink{s.file})
-			if err == nil {
-				s.recovered += int64(size)
-			} else if !errors.Is(err, mesh.ErrChunk) {
-				return nil, err
-			}
-		}
-		p.created = cp.Created
-		// Publish the new durable mapping before retiring the old stage.
-		s.persistence = p
-		if err = s.flushLocked(true); err != nil {
-			s.persistence = nil
+	nameKey := sha256.Sum256([]byte(receivefs.CollisionKey(entry.Path) + "\x00" + entry.SHA256))
+	staged := path.Join(path.Dir(entry.Path), ".croc-mesh-part-"+hex.EncodeToString(nameKey[:]))
+	_, stageErr := root.Lstat(staged)
+	if legacySecret != "" && errors.Is(stageErr, os.ErrNotExist) {
+		legacy := checkpointName(legacySecret)
+		if _, err := root.Lstat(legacy); err == nil {
+			root.Close()
+			return newPersistentStore(ctx, t, directory, legacySecret)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			root.Close()
 			return nil, err
 		}
-		old.Close()
+	}
+	if err := prepareDestination(root, entry.Path); err != nil {
+		root.Close()
+		return nil, err
+	}
+	s := &Store{trusted: t, entry: entry, root: root, staged: staged, keepPartial: true, bad: make([]bool, entry.ChunkCount)}
+	if err := s.openAndVerifyPartial(ctx); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
 ```
 
-- **Dùng để** chỉ dùng lại chunk khớp nội dung đã xác thực.
-- **Nhận vào** file tạm cũ hợp lệ và bản mô tả của phiên đang chạy.
-- **Cách chạy** đọc mỗi vùng, gọi `Accept` để băm và ghi vào file tạm mới. Tăng `recovered` cho dữ liệu tốt. Flush ánh xạ mới trước khi dọn file cũ.
-- **Kết quả** tập verified mới phản ánh dữ liệu thật.
-- **Tiếp theo** `Restore` khôi phục các vị trí có sẵn trong scheduler.
-- **Khi có lỗi** chunk sai hash được tải lại. Lỗi đọc hoặc lỗi store khác dừng khôi phục.
+- **Dùng để** nhận ra file dở thuộc cùng nội dung.
+- **Nhận vào** tên file và SHA-256 từ manifest đã xác thực, cùng thư mục nhận.
+- **Cách chạy** ghép tên file với hash để tạo tên file dở ổn định. Mã phòng có thể thay đổi. `keepPartial` giữ file dở khi đóng giữa chừng.
+- **Kết quả** máy nhận dùng lại đúng file dở của nội dung này.
+- **Tiếp theo** mở và kiểm từng chunk dưới khóa. Nếu đã có file đích hoàn tất, chương trình chỉ dùng lại khi hash toàn file khớp.
+
+**Đoạn 2 — Kiểm hash từng chunk đã có**
+
+[`src/meshexchange/auto_resume.go` · `Store.openAndVerifyPartial` · dòng 101–123](../src/meshexchange/auto_resume.go#L101-L123)
+
+```go
+	buf := make([]byte, mesh.ChunkSize)
+	for i := range s.entry.ChunkCount {
+		offset, size, _ := bounds(s.entry, i)
+		if offset+int64(size) > info.Size() {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := f.ReadAt(buf[:size], offset); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return err
+		}
+		err := s.verified.Accept(ctx, mesh.ChunkID{File: s.entry.ID, Index: i}, buf[:size], existingPartial{})
+		if err == nil {
+			s.recovered += int64(size)
+		} else if !errors.Is(err, mesh.ErrChunk) {
+			return err
+		}
+	}
+	return ctx.Err()
+```
+
+- **Dùng để** chỉ dùng lại dữ liệu đúng.
+- **Nhận vào** file dở, kích thước file dở và manifest của phiên mới.
+- **Cách chạy** đọc mỗi vùng đã nằm trong kích thước file. `Accept` so hash với manifest. Bộ ghi ở đây để nguyên dữ liệu đang có.
+- **Kết quả** chỉ chunk khớp mới được đánh dấu verified và cộng vào `recovered_bytes`.
+- **Tiếp theo** scheduler bỏ qua các chunk verified và xin phần thiếu. File dở được công bố sau khi kiểm SHA-256 toàn file.
+- **Khi có lỗi** chunk sai hash sẽ được tải lại. Lỗi đọc đĩa khác được trả về.
 
 **Nối các đoạn code lại với nhau**
 
-File tạm và checkpoint → vào lại cùng phiên → kiểm hash trên đĩa → phục hồi scheduler. Checkpoint có hạn năm phút tính từ lúc tạo.
+Mã hiện tại → vào phiên và xác thực manifest → tìm file dở theo nội dung → kiểm từng phần → tải tiếp. Chương trình vẫn đọc checkpoint mã hóa của bản cũ khi cùng mã mời và cùng manifest.
 
 **So với trước khi nâng cấp**
 
-- **Trước** Croc gốc có resume riêng cho gửi một-một.
-- **Sau** Mesh lưu checkpoint gắn với mã mời và manifest, rồi băm lại file tạm sau khi xác thực mới.
-- **Khác biệt dễ thấy** máy nhận có thể tận dụng dữ liệu đang có khi quay lại đúng phiên. [Thêm mesh resume](https://github.com/nloq09/croc_ver2/commit/761f2f9a) · [Kiểm hạn](../src/meshexchange/checkpoint.go#L87-L118)
+- **Trước** mesh cần `--resume`, cùng mã mời và cùng phiên.
+- **Sau** máy nhận tự lưu file dở và có thể dùng lại sau khi người gửi mở phòng mới.
+- **Khác biệt dễ thấy** chỉ cần chạy lại máy nhận với mã hiện tại và cùng thư mục đích. [Bật tải tiếp ở CLI](../src/cli/mesh_transfer.go#L33)
 
 **Tóm tắt để giải thích lại cho người khác**
 
-Khi đang tải, chương trình lưu dấu để tìm file tạm. Lúc chạy lại, nó xin vào phiên bằng mã cũ. Nó kiểm dữ liệu trên đĩa trước khi dùng lại. Những phần thiếu hoặc hỏng được tải tiếp.
+Máy nhận tự giữ file đang tải dở. Khi vào lại, nó lấy manifest mới rồi tìm file dở theo tên và nội dung. Nó kiểm hash từng phần và tải lại phần thiếu hoặc bị hỏng. Mã mời mới dùng để xác thực phiên mới, còn dữ liệu cũ được dùng lại nếu khớp.
 
 ### 3.9. Tiếp tục qua peer khi người gửi rời
 
@@ -935,7 +926,7 @@ func (n *Node) sourceLost() {
 
 **Đoạn 2 — Báo thiếu nguồn và xử lý request quá hạn**
 
-[`src/meshexchange/endpoint.go` · `Endpoint.loop` · dòng 400–418](../src/meshexchange/endpoint.go#L400-L418)
+[`src/meshexchange/endpoint.go` · `Endpoint.loop` · dòng 428–446](../src/meshexchange/endpoint.go#L428-L446)
 
 ```go
 			continue
@@ -1261,15 +1252,15 @@ Tailcat là đường truyền riêng của Croc. Thư viện có thể nhận c
 | 4. Xác thực máy nhận và nối các máy nhận với nhau | [`src/meshcontrol/coordinator.go` · `Coordinator.planLocked`](../src/meshcontrol/coordinator.go#L482) | cấp quyền nối cho một cặp đã được chọn. | Tạo vé cho hai máy nhận |
 | 5. Chia file, kiểm từng phần và ghép file đích | [`src/mesh/manifest.go` · `hashSource`](../src/mesh/manifest.go#L216) | tạo thông tin để bên nhận biết dữ liệu đúng. | Tính hash từng phần và toàn file |
 | 5. Chia file, kiểm từng phần và ghép file đích | [`src/mesh/chunks.go` · `VerifiedChunkSet.Accept`](../src/mesh/chunks.go#L74) | kiểm và ghi một chunk theo vị trí. | Chỉ đánh dấu chunk sau khi ghi thành công |
-| 5. Chia file, kiểm từng phần và ghép file đích | [`src/meshexchange/store.go` · `Store.Finalize`](../src/meshexchange/store.go#L185) | đưa file đã kiểm tra ra tên đích. | Công bố file đã nhận đủ |
+| 5. Chia file, kiểm từng phần và ghép file đích | [`src/meshexchange/store.go` · `Store.Finalize`](../src/meshexchange/store.go#L193) | đưa file đã kiểm tra ra tên đích. | Công bố file đã nhận đủ |
 | 6. Máy nhận tự chia sẻ phần đã có | [`src/cli/mesh_transfer.go` · `runMeshTransfer`](../src/cli/mesh_transfer.go#L207) | bật quyền chia sẻ và giữ máy nhận sau khi xong file. | Đăng ký chia sẻ và giữ vòng nhận |
-| 6. Máy nhận tự chia sẻ phần đã có | [`src/meshexchange/store.go` · `Store.Read`](../src/meshexchange/store.go#L146) | lấy bytes an toàn từ file đang có. | Đọc lại một phần trước khi phục vụ |
+| 6. Máy nhận tự chia sẻ phần đã có | [`src/meshexchange/store.go` · `Store.Read`](../src/meshexchange/store.go#L154) | lấy bytes an toàn từ file đang có. | Đọc lại một phần trước khi phục vụ |
 | 7. Tự chọn nguồn tải và đổi nguồn khi chậm | [`src/meshexchange/scheduler_speed.go` · `eligibleSource và sourceETA`](../src/meshexchange/scheduler_speed.go#L19) | bỏ nguồn chưa dùng được và tính chi phí của nguồn còn lại. | Lọc nguồn và ước lượng thời gian |
 | 7. Tự chọn nguồn tải và đổi nguồn khi chậm | [`src/meshexchange/scheduler_speed.go` · `chooseSource`](../src/meshexchange/scheduler_speed.go#L43) | chọn một nguồn có thể phục vụ request tiếp theo. | Chọn máy trả chunk |
-| 8. Tải tiếp sau khi máy nhận bị ngắt | [`src/meshexchange/checkpoint.go` · `Store.flushLocked`](../src/meshexchange/checkpoint.go#L158) | ghi metadata giúp mở lại file đang tải. | Lưu trạng thái tải dở |
-| 8. Tải tiếp sau khi máy nhận bị ngắt | [`src/meshexchange/checkpoint.go` · `newPersistentStore`](../src/meshexchange/checkpoint.go#L119) | chỉ dùng lại chunk khớp nội dung đã xác thực. | Đọc lại dữ liệu cũ |
+| 8. Tải tiếp tự động | [newAutoResumeStore](../src/meshexchange/auto_resume.go#L21) | Tìm file dở theo nội dung. | Sau khi xác thực manifest |
+| 8. Tải tiếp tự động | [openAndVerifyPartial](../src/meshexchange/auto_resume.go#L62) | Kiểm lại các phần có sẵn. | Trước khi lên lịch tải |
 | 9. Tiếp tục qua peer khi người gửi rời | [`src/meshcontrol/peer.go` · `Node.sourceLost`](../src/meshcontrol/peer.go#L180) | xử lý việc mất đường tới người gửi. | Đóng kênh sender và quyết định giữ node |
-| 9. Tiếp tục qua peer khi người gửi rời | [`src/meshexchange/endpoint.go` · `Endpoint.loop`](../src/meshexchange/endpoint.go#L400) | giúp máy nhận kết thúc rõ ràng khi không còn đủ chunk. | Báo thiếu nguồn và xử lý request quá hạn |
+| 9. Tiếp tục qua peer khi người gửi rời | [`src/meshexchange/endpoint.go` · `Endpoint.loop`](../src/meshexchange/endpoint.go#L399) | giúp máy nhận kết thúc rõ ràng khi không còn đủ chunk. | Báo thiếu nguồn và xử lý request quá hạn |
 | 10. Mở nhóm lớn hơn và giới hạn tải lên | [`src/meshcontrol/coordinator.go` · `Coordinator.planLocked`](../src/meshcontrol/coordinator.go#L429) | giảm số liên kết khi phòng có nhiều máy. | Giới hạn cặp peer theo vòng |
 | 10. Mở nhóm lớn hơn và giới hạn tải lên | [`src/croc/mesh_budget.go` · `MeshUploadBudget.Acquire`](../src/croc/mesh_budget.go#L28) | điều tiết tải lên từ nhiều liên kết chung một tiến trình. | Giữ lượt gửi theo máy đích |
 | 11. Kiểm tra kết nối giữa các máy bằng mesh-control | [`src/cli/mesh_control.go` · `runMeshControl`](../src/cli/mesh_control.go#L107) | ghi nhận bằng chứng rằng máy đã liên lạc với peer. | Gia nhập và kiểm số liên kết quan sát được |
@@ -1322,9 +1313,9 @@ Tailcat là đường truyền riêng của Croc. Thư viện có thể nhận c
 
 ### 5.8. Tải tiếp sau khi máy nhận bị ngắt
 
-- **Chương trình có tin bitmap cũ ngay không?** Nó đọc và băm lại dữ liệu trên đĩa.
-- **Đổi thư mục nhận có dùng lại checkpoint cũ không?** Checkpoint và file tạm được tìm trong thư mục nhận đã dùng.
-- **Người gửi khởi động lại có resume cùng phiên được không?** Cơ chế hiện tại cần phiên và manifest cũ còn có thể xác thực.
+- **Có phải thêm cờ resume không?** Máy nhận tự tải tiếp theo mặc định.
+- **Đổi thư mục nhận có dùng lại file dở không?** Máy nhận tìm file dở trong thư mục đích đã dùng.
+- **Người gửi khởi động lại thì sao?** Dùng mã hiện tại của người gửi. Chương trình dùng lại dữ liệu nếu cùng tên file và nội dung.
 
 ### 5.9. Tiếp tục qua peer khi người gửi rời
 
@@ -1352,4 +1343,4 @@ Tailcat là đường truyền riêng của Croc. Thư viện có thể nhận c
 
 ### Bằng chứng chạy thử
 
-Trong lần kiểm thử Windows ở commit `73f91179`, ca phòng 5 chỗ với hai máy nhận đã qua. Máy đến sau lấy 1.638.400 byte payload đã xác minh từ máy nhận trước, và file đích khớp SHA-256. Các ca resume, sender rời, thiếu nguồn và gửi một-một 13 file qua relay croc gốc cũng đã qua. Log `relay-check` của VPS xác nhận kiểm cổng và mở phòng thử. Các ca truyền file nêu trên chạy qua relay cục bộ. [Kiểm thử phòng nhóm](../scripts/mesh_exchange_e2e.py) · [Kiểm thử resume](../scripts/mesh_resilience_e2e.py) · [Kiểm thử relay gốc](../scripts/stock_relay_e2e.py)
+Trong lần kiểm thử Windows ở commit `73f91179`, ca phòng 5 chỗ với hai máy nhận đã qua. Máy đến sau lấy 1.638.400 byte payload đã xác minh từ máy nhận trước, và file đích khớp SHA-256. Các ca resume với mã mới sau khi sender khởi động lại, sender rời, thiếu nguồn và gửi một-một 13 file qua relay croc gốc cũng đã qua. Log `relay-check` của VPS xác nhận kiểm cổng và mở phòng thử. Các ca truyền file nêu trên chạy qua relay cục bộ. [Kiểm thử phòng nhóm](../scripts/mesh_exchange_e2e.py) · [Kiểm thử resume](../scripts/mesh_resilience_e2e.py) · [Kiểm thử relay gốc](../scripts/stock_relay_e2e.py)

@@ -55,7 +55,7 @@ func TestCheckpointRehashesDiskNeverTrustsBitmapAndPublishes(t *testing.T) {
 	}
 	f.WriteAt([]byte{99}, 0)
 	f.Close()
-	r, err := newPersistentStore(ctx, trusted, dir, "invitation-material")
+	r, err := newAutoResumeStore(ctx, trusted, dir, "invitation-material")
 	if err != nil {
 		t.Fatal(err)
 	}

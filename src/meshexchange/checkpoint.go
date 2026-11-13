@@ -50,25 +50,13 @@ func newPersistentStore(ctx context.Context, t *mesh.TrustedManifest, directory,
 	if err != nil {
 		return nil, err
 	}
-	if st, statErr := root.Lstat(m.Files[0].Path); statErr == nil {
-		if !st.Mode().IsRegular() {
+	if existing, err := openPublishedStore(ctx, t, root, m.Files[0]); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
 			root.Close()
-			return nil, ErrStore
+			return nil, err
 		}
-		f, openErr := root.Open(m.Files[0].Path)
-		if openErr != nil {
-			root.Close()
-			return nil, ErrStore
-		}
-		v, _ := mesh.NewVerifiedChunkSet(t)
-		if err = v.VerifyFile(ctx, m.Files[0].ID, f); err != nil {
-			f.Close()
-			root.Close()
-			return nil, ErrStore
-		}
-		id := sha256.Sum256([]byte("croc/mesh-checkpoint/name/v1/" + secret))
-		_ = root.Remove(path.Join(".croc-mesh-resume", hex.EncodeToString(id[:])+".checkpoint"))
-		return &Store{trusted: t, entry: m.Files[0], verified: v, file: f, root: root, published: true, bad: make([]bool, m.Files[0].ChunkCount), recovered: m.Files[0].Size}, nil
+		_ = root.Remove(checkpointName(secret))
+		return existing, nil
 	}
 	root.Close()
 	s, err := newReceiveStore(t, directory)
@@ -82,8 +70,7 @@ func newPersistentStore(ctx context.Context, t *mesh.TrustedManifest, directory,
 		}
 	}()
 	key := sha256.Sum256([]byte("croc/mesh-checkpoint/key/v1/" + secret))
-	id := sha256.Sum256([]byte("croc/mesh-checkpoint/name/v1/" + secret))
-	p := &persistence{name: path.Join(".croc-mesh-resume", hex.EncodeToString(id[:])+".checkpoint"), key: key, created: time.Now()}
+	p := &persistence{name: checkpointName(secret), key: key, created: time.Now()}
 	f, err := s.root.Open(p.name)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, ErrCheckpoint
@@ -152,6 +139,31 @@ func newPersistentStore(ctx context.Context, t *mesh.TrustedManifest, directory,
 	}
 	ok = true
 	return s, nil
+}
+
+func checkpointName(secret string) string {
+	id := sha256.Sum256([]byte("croc/mesh-checkpoint/name/v1/" + secret))
+	return path.Join(".croc-mesh-resume", hex.EncodeToString(id[:])+".checkpoint")
+}
+
+func openPublishedStore(ctx context.Context, t *mesh.TrustedManifest, root *receivefs.Root, entry mesh.File) (*Store, error) {
+	st, err := root.Lstat(entry.Path)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, ErrStore
+	}
+	f, err := root.Open(entry.Path)
+	if err != nil {
+		return nil, err
+	}
+	v, _ := mesh.NewVerifiedChunkSet(t)
+	if err = v.VerifyFile(ctx, entry.ID, f); err != nil {
+		f.Close()
+		return nil, ErrStore
+	}
+	return &Store{trusted: t, entry: entry, verified: v, file: f, root: root, published: true, bad: make([]bool, entry.ChunkCount), recovered: entry.Size}, nil
 }
 
 // Caller holds store.mu. Sync data before atomically replacing its encrypted map.

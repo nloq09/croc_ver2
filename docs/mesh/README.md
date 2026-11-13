@@ -31,7 +31,7 @@ $env:CROC_SECRET = 'm4-PASTE_INVITATION_HERE'
 
 # C/D/others: separate output directories and independent processes.
 $env:CROC_SECRET = 'm4-PASTE_SAME_INVITATION_HERE'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-C --resume --duration 20m
+.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-C --duration 20m
 ```
 
 `--max-peers` and `--mesh-max-peers` are aliases for setting the sender's
@@ -91,10 +91,14 @@ Replay, wrong swarm, mismatched capability, wrong offset/size, forged ticket and
 unexpected fields fail closed. This transfer path does not decompress input.
 Root-scoped receivefs rejects traversal/symlinks and publishes without overwrite.
 
-`--resume` checkpoints are encrypted local hints, not membership credentials.
-Restart requires the same invitation/output and fresh source admission, followed
-by hashing actual disk bytes. Partial checkpoint TTL remains five minutes;
-sender restart is unsupported. `--continue-peers` permits only already signed,
+Receivers automatically retain partial files by destination and content hash.
+Restart with the current invitation and the same output directory. A sender
+restart opens a new session and may use a new invitation. Fresh admission and
+manifest verification precede rehashing actual disk bytes. A partial file can
+have only one active writer and stays on disk until the file completes or the
+partial is deleted. Pass `--resume=false` to disable this behavior for a run.
+Older encrypted checkpoints still require their original invitation and
+manifest. `--continue-peers` permits only already signed,
 unexpired pair links to continue after source loss, with complete availability.
 The only complete seeder may be outside a receiver's bounded peer neighborhood;
 bytes existing elsewhere in the swarm do not imply a usable authorized link.
@@ -133,8 +137,11 @@ its isolated relay namespace; it has no published ports or host-network changes.
 
 - `admission rejected`: check private relay/password, upgraded endpoints, pending
   quota, remaining join budget and consistent max-peers. Stagger a large group.
-- `checkpoint rejected`: use the same live source/manifest and invitation; an
-  expired/wrong checkpoint requires a fresh output directory.
+- `mesh partial file is already in use`: stop the other receiver writing to the
+  same output before retrying, or choose a different output directory.
+- `mesh checkpoint invalid`: older encrypted checkpoints require their
+  original invitation and manifest. An expired checkpoint can be bypassed
+  by starting with a fresh output directory.
 - `insufficient availability`: a needed verified chunk has no live authorized
   source. Restore the original sender or restart with a still-valid source;
   unauthenticated availability cannot authorize an offline restart.

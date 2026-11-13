@@ -25,7 +25,9 @@ type Config struct {
 	// ChunkStart is an optional cohort-assigned cyclic download offset.
 	// Nil derives an independent order from the authenticated source channel.
 	ChunkStart *int
-	// ResumeSecret is opt-in high-entropy invitation material, never persisted.
+	// AutoResume reuses partial file bytes across independently authenticated sessions.
+	AutoResume bool
+	// ResumeSecret is invitation material for opening older encrypted checkpoints.
 	ResumeSecret string
 	// Upload reuses an external shared budget. finish must run after actual Send.
 	Upload        func(context.Context, string, int) (finish func(int64), err error)
@@ -283,8 +285,34 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 	if !e.config.Scalable && trusted.TotalChunks() > LegacyMaxChunks {
 		return meshcontrol.ErrCapability
 	}
+	if e.config.AutoResume {
+		channelID := s.ChannelID()
+		e.mu.Lock()
+		if e.closed {
+			e.mu.Unlock()
+			return context.Canceled
+		}
+		e.manifest = trusted.Snapshot()
+		e.wg.Go(func() {
+			// Let the control channel start heartbeating while a large partial
+			// is rehashed. Data workers wait for ready before requesting chunks.
+			if err := e.prepareReceiver(e.ctx, trusted, channelID); err != nil {
+				e.complete(err)
+				e.cancel()
+			}
+		})
+		e.mu.Unlock()
+		return nil
+	}
+	return e.prepareReceiver(ctx, trusted, s.ChannelID())
+}
+
+func (e *Endpoint) prepareReceiver(ctx context.Context, trusted *mesh.TrustedManifest, channelID string) error {
 	var store *Store
-	if e.config.ResumeSecret != "" {
+	var err error
+	if e.config.AutoResume {
+		store, err = newAutoResumeStore(ctx, trusted, e.destination, e.config.ResumeSecret)
+	} else if e.config.ResumeSecret != "" {
 		store, err = newPersistentStore(ctx, trusted, e.destination, e.config.ResumeSecret)
 	} else {
 		store, err = newReceiveStore(trusted, e.destination)
@@ -297,7 +325,7 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 		store.Close()
 		return err
 	}
-	order := sha256.Sum256([]byte("croc/mesh/chunk-order/v1/" + s.ChannelID()))
+	order := sha256.Sum256([]byte("croc/mesh/chunk-order/v1/" + channelID))
 	start := int(binary.BigEndian.Uint64(order[:8]) % uint64(max(1, store.entry.ChunkCount)))
 	if e.config.ChunkStart != nil {
 		start = *e.config.ChunkStart
@@ -312,14 +340,14 @@ func (e *Endpoint) Bootstrap(ctx context.Context, s *meshcontrol.Session, author
 		store.Close()
 		return context.Canceled
 	}
-	e.store = store
-	e.manifest = trusted.Snapshot()
-	e.scheduler = scheduler
 	if err = scheduler.Restore(store.verified, store.entry.ID); err != nil {
 		e.mu.Unlock()
 		store.Close()
 		return err
 	}
+	e.store = store
+	e.manifest = trusted.Snapshot()
+	e.scheduler = scheduler
 	close(e.ready)
 	e.mu.Unlock()
 	return nil
@@ -433,10 +461,25 @@ func (e *Endpoint) loop() {
 	}
 }
 func (e *Endpoint) Run(parent context.Context, transport meshcontrol.ChunkLink) error {
-	select {
-	case <-e.ready:
-	case <-parent.Done():
-		return parent.Err()
+	// The remote may send availability and heartbeat frames before local
+	// recovery is done. Drain them so its bounded mailbox stays live. The
+	// peer repeats its full bitfield; no requests are issued before ready.
+waiting:
+	for {
+		select {
+		case <-e.ready:
+			break waiting
+		default:
+		}
+		select {
+		case <-e.ready:
+			break waiting
+		case <-transport.Receive:
+		case <-e.ctx.Done():
+			return e.ctx.Err()
+		case <-parent.Done():
+			return parent.Err()
+		}
 	}
 	ctx, cancel := context.WithCancel(parent)
 	stop := context.AfterFunc(e.ctx, cancel)

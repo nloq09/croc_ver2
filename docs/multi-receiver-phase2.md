@@ -1,5 +1,7 @@
 # Phase 02: lifecycle and per-receiver progress
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Base: `9a20007733adc6f1e89443ace05056bb28429901` on
 `feat/multi-receiver-mvp` / `origin/main`; implementation branch
 `feat/session-lifecycle-progress`. Go module and release version are unchanged.

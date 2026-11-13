@@ -2,8 +2,8 @@
 
 This is a gate for an eventual trial release, not authorization to publish one.
 
-- Keep native one-to-one/m1 and m3 compatibility tests green; reserve m4 from
-  legacy receive/public discovery and reject mismatched capabilities explicitly.
+- Keep one-to-one and current group transfer tests green. Reserve group
+  invitations for their commands and reject retired multi-room admissions.
 - Require authenticated manifests/tickets, directional fresh payload keys,
   monotonic counter nonces, packet budgets and signed expiry on every peer path.
 - Keep seeding opt-in, payload ceilings explicit, serving/request workers bounded

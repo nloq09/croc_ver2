@@ -5,6 +5,7 @@ No IP/TCP headers, retransmissions, synthetic counters or public infrastructure.
 """
 import argparse
 import csv
+import ctypes
 import hashlib
 import json
 import math
@@ -22,7 +23,62 @@ import threading
 import time
 import zipfile
 
-from multi_benchmark import resources, metrics, rate_bytes
+def rate_bytes(value):
+    if value in ('', '0'):
+        return 0
+    match = re.fullmatch(r'([0-9]+)(GiB/s|MiB/s|KiB/s|GB/s|MB/s|kB/s|B/s|[gGmMkK])?', value)
+    units = {'GiB/s': 1 << 30, 'MiB/s': 1 << 20, 'KiB/s': 1 << 10,
+             'GB/s': 10**9, 'MB/s': 10**6, 'kB/s': 1000, 'B/s': 1, None: 1,
+             'g': 1 << 30, 'G': 1 << 30, 'm': 1 << 20, 'M': 1 << 20, 'k': 1024, 'K': 1024}
+    if not match:
+        raise ValueError('invalid rate units')
+    rate = int(match[1]) * units[match[2]]
+    if not 0 < rate <= 1 << 40:
+        raise ValueError('rate must be 0 or 1 B/s .. 1 TiB/s')
+    return rate
+
+
+def resources(process):
+    if os.name == 'nt':
+        from ctypes import wintypes
+
+        class Memory(ctypes.Structure):
+            _fields_ = [('cb', wintypes.DWORD), ('faults', wintypes.DWORD),
+                        *[(name, ctypes.c_size_t) for name in ('peak_ws', 'ws', 'peak_paged', 'paged',
+                                                               'peak_nonpaged', 'nonpaged', 'pagefile', 'peak_pagefile')]]
+
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE, *([ctypes.POINTER(wintypes.FILETIME)] * 4)]
+        kernel.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        memory_query = ctypes.WinDLL('psapi').GetProcessMemoryInfo
+        memory_query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Memory), wintypes.DWORD]
+        handle = kernel.OpenProcess(0x0400 | 0x0010, False, process.pid)
+        if not handle:
+            return None
+        try:
+            memory = Memory(cb=ctypes.sizeof(Memory))
+            times = [wintypes.FILETIME() for _ in range(4)]
+            handles = wintypes.DWORD()
+            if not memory_query(handle, ctypes.byref(memory), memory.cb):
+                return None
+            if not kernel.GetProcessTimes(handle, *map(ctypes.byref, times)):
+                return None
+            kernel.GetProcessHandleCount(handle, ctypes.byref(handles))
+            cpu = sum((t.dwHighDateTime << 32) | t.dwLowDateTime for t in times[2:]) / 1e7
+            return dict(rss_bytes=memory.ws, cpu_seconds=cpu, handles=handles.value)
+        finally:
+            kernel.CloseHandle(handle)
+    directory = Path(f'/proc/{process.pid}')
+    try:
+        stat = (directory / 'stat').read_text().split(') ', 1)[1].split()
+        rss = int(stat[21]) * os.sysconf('SC_PAGE_SIZE')
+        cpu = (int(stat[11]) + int(stat[12])) / os.sysconf('SC_CLK_TCK')
+        return dict(rss_bytes=rss, cpu_seconds=cpu, handles=len(list((directory / 'fd').iterdir())))
+    except (OSError, IndexError, ValueError):
+        return None
 
 
 class MeterProxy:
@@ -137,7 +193,7 @@ def fixture(root, size):
 
 
 def run_case(args, count, size, mode, profile, repetition):
-    code = ('m4-' if mode.startswith('mesh') else 'm1-') + secrets.token_hex(32)
+    code = 'm4-' + secrets.token_hex(32)
     if mode == 'single':
         code = '1234-' + secrets.token_hex(12)
     password = os.getenv('CROC_PASS', '') if args.relay else secrets.token_hex(24)
@@ -191,7 +247,7 @@ def run_case(args, count, size, mode, profile, repetition):
             tail=re.sub(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]+)?','[endpoint]',tail)
             return AssertionError(f'{mode}/{profile}/{count}: {name} failed during {label}: '+tail)
 
-        def start(name, argv, meter=True, executable=None):
+        def start(name, argv, meter=True):
             env = os.environ.copy()
             for key in [name for name in env if name.startswith('CROC_')] + ['LOGGER','UMAMI_URL','UMAMI_WEBSITE_ID','UMAMI_SRC','SITE_URL']:
                 env.pop(key, None)
@@ -202,7 +258,7 @@ def run_case(args, count, size, mode, profile, repetition):
                 meters[name] = proxy
                 argv = ['--relay', proxy.address, *argv]
             stream = (root/(name+'.log')).open('wb'); logs.append(stream)
-            child = subprocess.Popen([executable or args.binary, *argv], cwd=root, env=env,
+            child = subprocess.Popen([args.binary, *argv], cwd=root, env=env,
                                      stdin=subprocess.DEVNULL, stdout=stream, stderr=stream)
             processes[name] = child
             return child
@@ -237,12 +293,6 @@ def run_case(args, count, size, mode, profile, repetition):
                 except OSError:
                     return False
             wait(ready, 'private relay')
-            region = root/'region.json'
-            if mode == 'native_direct':
-                if not args.fixture:
-                    raise ValueError('native_direct requires --fixture')
-                start('tls-derp', ['--output', str(region), '--lifetime', '10m'], meter=False, executable=args.fixture)
-                wait(lambda: region.exists() and region.stat().st_size > 0, 'private pinned TLS DERP')
             rate = '4MiB/s' if profile == 'constrained' else args.rate
             begin = time.monotonic()
             if mode.startswith('mesh'):
@@ -253,16 +303,8 @@ def run_case(args, count, size, mode, profile, repetition):
                 wait(lambda: 'Mesh transfer ready:' in log('sender'), 'sender readiness')
             else:
                 common = ['--yes', '--ignore-stdin', '--disable-clipboard', '--no-compress', '--no-update-check']
-                if mode == 'single':
-                    flags = ['--no-local', '--transport', 'relay']
-                else:
-                    flags = ['--multi', '--multi-resume', '--max-receivers', str(count), '--multi-until', str(count),
-                             '--max-upload-rate', rate, '--multi-duration', f'{min(int(args.timeout),1800)}s']
-                    if mode == 'native_direct':
-                        flags += ['--transport', 'derp', '--tailcat-region', str(region)]
-                sender = start('sender', [*common, *(['--throttleUpload', str(rate_bytes(rate))] if mode == 'single' else []), 'send', *flags, str(file)])
-                if mode != 'single':
-                    wait(lambda: 'Multi session ready' in log('sender'), 'native parent readiness')
+                sender = start('sender', [*common, '--throttleUpload', str(rate_bytes(rate)),
+                                          'send', '--no-local', '--transport', 'relay', str(file)])
 
             def completed(i):
                 name = f'r{i}'
@@ -339,15 +381,9 @@ def run_case(args, count, size, mode, profile, repetition):
                     raise AssertionError('nonseeding mesh baseline served peer payload')
             else:
                 wait(lambda: sender.poll() is not None, 'native authenticated completion receipts')
-                samples = metrics(root/'sender.log'); last=samples[-1] if samples else {}
-                payload_bytes = int(last['payload_bytes']) if last else file.stat().st_size
-                source_frames = int(last['data_frame_bytes']) if last else None
-                peer_bytes, errors, retries, timeouts = 0,0,int(last.get('reconnects',0)),0
-                goroutines = max((int(row['goroutines']) for row in samples),default=None)
-                if mode == 'native_direct':
-                    paths = re.findall(r' state=completed [^\n]*transport=([\w-]+)',log('sender'))
-                    if len(paths)!=count or any(path!='tailcat-direct' for path in paths):
-                        raise AssertionError('native direct sample did not use verified Tailcat direct paths')
+                payload_bytes = file.stat().st_size
+                source_frames = goroutines = None
+                peer_bytes = errors = retries = timeouts = 0
             if not mode.startswith('mesh'):
                 settle=time.monotonic()+.4
                 while time.monotonic()<settle:sample();time.sleep(.04)
@@ -373,7 +409,7 @@ def run_case(args, count, size, mode, profile, repetition):
                         sender_framed_ciphertext_bytes=source_frames,
                         sender_primary_proxy_tcp_up_bytes=sent['up'], relay_tcp_ingress_bytes=relay_up,
                         relay_tcp_egress_bytes=relay_down,relay_bytes_source='relay accepted-socket counters' if relay_rows else 'primary-port proxy only (external relay)',
-                        payload_bytes_source='native scheduler successful writes' if mode.startswith('native') else 'mesh successful writes' if mode.startswith('mesh') else 'exact verified fresh single-file workload length',
+                        payload_bytes_source='mesh successful writes' if mode.startswith('mesh') else 'exact verified fresh single-file workload length',
                         sender_cpu_seconds=cpu.get('sender'), total_sampled_cpu_seconds=sum(cpu.values()),
                         sender_peak_rss_bytes=peak.get('sender',{}).get('rss_bytes'),
                         sum_process_peak_rss_bytes=sum(row['rss_bytes'] for row in peak.values()),
@@ -410,11 +446,10 @@ def summarize(rows):
                   p95_note='nearest-rank; with3samples this is the maximum, not a stable tail estimate',
                   median_sender_payload_bytes=statistics.median(row['sender_payload_bytes'] for row in samples))
         if mode=='mesh':
-            for baseline_mode in ('native_relay','native_direct','mesh_baseline'):
-                baseline=groups.get((baseline_mode,profile,count,size))
-                if baseline:
-                    base=statistics.median(row['sender_payload_bytes'] for row in baseline)
-                    item['payload_savings_vs_'+baseline_mode]=1-item['median_sender_payload_bytes']/base
+            baseline=groups.get(('mesh_baseline',profile,count,size))
+            if baseline:
+                base=statistics.median(row['sender_payload_bytes'] for row in baseline)
+                item['payload_savings_vs_mesh_baseline']=1-item['median_sender_payload_bytes']/base
         result.append(item)
     return result
 
@@ -426,20 +461,19 @@ def command_text(argv):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--binary',required=True);parser.add_argument('--fixture')
+    parser.add_argument('--binary',required=True)
     parser.add_argument('--counts',default='2,5,10,20');parser.add_argument('--sizes',default='100000000')
-    parser.add_argument('--modes',default='single,native_relay,mesh_baseline,mesh')
+    parser.add_argument('--modes',default='single,mesh_baseline,mesh')
     parser.add_argument('--profiles',default='lan');parser.add_argument('--repeats',type=int,default=3)
     parser.add_argument('--timeout',type=float,default=600);parser.add_argument('--rate',default='32MiB/s')
     parser.add_argument('--output',required=True);parser.add_argument('--temp-dir');parser.add_argument('--relay')
     parser.add_argument('--keep-going',action='store_true')
     args=parser.parse_args();args.binary=str(Path(args.binary).resolve())
-    if args.fixture:args.fixture=str(Path(args.fixture).resolve())
     counts=[int(value) for value in args.counts.split(',')];sizes=args.sizes.split(',');modes=args.modes.split(',');profiles=args.profiles.split(',')
     if not 1<=args.repeats<=10 or any(not 1<=count<=20 for count in counts) or not 30<=args.timeout<=1800:
         parser.error('bounded repeats1..10, receivers1..20, timeout30..1800seconds required')
     if any(size!='small' and not 1<=int(size)<=2**31 for size in sizes):parser.error('size must be1..2GiB bytes or small')
-    if any(mode not in ('single','native_relay','native_direct','mesh_baseline','mesh') for mode in modes):parser.error('unknown mode')
+    if any(mode not in ('single','mesh_baseline','mesh') for mode in modes):parser.error('unknown mode')
     if any(profile not in ('lan','constrained','stream-delay','asymmetric','churn','cold-start') for profile in profiles):parser.error('unknown profile')
     if (args.relay or 'stream-delay' in profiles) and any(not mode.startswith('mesh') for mode in modes):
         parser.error('external relay/stream-delay comparisons require mesh_baseline and mesh; native data uses additional relay ports')
@@ -450,7 +484,7 @@ def main():
                   source_dirty=(lambda value: None if value is None else bool(value))(command_text(['git','status','--porcelain'])),
                   go_version=command_text(['go','version']),
                   note='local private relay; sequential isolated cases; first receiver completes before fanout except cold-start; wall includes initial transfer/startup',
-                  byte_scope='payload separate from framed ciphertext; proxy counters are actual forwarded TCP application bytes, exclude IP/TCP/retransmissions; direct UDP data bypasses relay counters',
+                  byte_scope='payload separate from framed ciphertext; proxy counters are actual forwarded TCP application bytes, exclude IP/TCP/retransmissions; only TCP relay modes are measured',
                   small_files_adapter='same deterministic ZIP_STORED input in every mode; every member checked; mesh still single-file',
                   packet_loss_note='Python does not drop IP packets; Docker lab netem applies only the isolated relay namespace',netem_delay=os.getenv('MESH_LAB_DELAY'),netem_loss=os.getenv('MESH_LAB_LOSS'))
     def save():

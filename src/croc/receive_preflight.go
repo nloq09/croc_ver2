@@ -37,34 +37,6 @@ func (c *Client) preflightReceiveFile(index int) (receiveDecision, error) {
 		return receiveDecision{}, err
 	}
 	exists := err == nil
-	if c.peerMultiResume {
-		if exists && !stat.Mode().IsRegular() {
-			return receiveDecision{}, fmt.Errorf("resume destination must be a regular file")
-		}
-		cp := c.Options.multiRecovery.checkpoint
-		_, complete, err := cp.plan(c.clientContext(), root, index, file)
-		if err != nil {
-			return receiveDecision{}, err
-		}
-		if complete {
-			c.FilesHasFinished[index] = struct{}{}
-			c.numberOfUnchangedFiles++
-			return receiveDecision{}, nil
-		}
-		if exists && !cp.writeAllowed(index) && !c.Options.Overwrite && !c.Options.NoPrompt {
-			accepted, err := askReceiveOverwrite(c.clientContext(), file, false)
-			if err != nil {
-				return receiveDecision{}, err
-			}
-			if !accepted {
-				return receiveDecision{}, recoveryError{"receiver declined repair"}
-			}
-		}
-		if err = cp.allowWrite(index); err != nil {
-			return receiveDecision{}, err
-		}
-		return receiveDecision{requested: true, fresh: !exists}, nil
-	}
 	retained := false
 	if index < len(c.bundles.identities) {
 		_, retained = c.bundleCommitted[c.bundles.identities[index]]

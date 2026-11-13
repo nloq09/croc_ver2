@@ -10,10 +10,9 @@ import (
 	"time"
 )
 
-// CheckMultiReadiness verifies the framed protocol on every declared data port,
-// then authenticates a short-lived scaled parent on the control port. No
-// invitation, manifest or payload is exposed, and no receiver slot is allocated.
-func CheckMultiReadiness(ctx context.Context, address, password string, ports []string) error {
+// CheckGroupReadiness verifies the framed protocol on each declared port and
+// authenticates a short-lived group owner on the control port.
+func CheckGroupReadiness(ctx context.Context, address, password string, ports []string) error {
 	host, controlPort, err := net.SplitHostPort(address)
 	if err != nil || host == "" {
 		return errors.New("readiness requires an explicit host:control-port")
@@ -39,10 +38,10 @@ func CheckMultiReadiness(ctx context.Context, address, password string, ports []
 	if _, err = rand.Read(id[:]); err != nil {
 		return err
 	}
-	parent, err := CreateMultiScaled(ctx, address, password, hex.EncodeToString(id[:]), 1)
+	group, err := CreateGroup(ctx, address, password, hex.EncodeToString(id[:]), 1)
 	if err != nil {
-		return errors.New("multi readiness authentication/capability failed; check relay password and upgrade relay")
+		return errors.New("group readiness authentication or room capability failed; check relay password and build")
 	}
-	parent.Close()
+	group.Close()
 	return nil
 }

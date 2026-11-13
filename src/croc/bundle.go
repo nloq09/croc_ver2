@@ -238,12 +238,6 @@ func (c *Client) removeBundleStage() error {
 
 func (c *Client) senderManifestFeatures() []string {
 	features := []string{perFileCompressionFeature, bundle.Feature}
-	if c.Options.multiRecovery != nil && c.Options.IsSender {
-		features = append(features, multiResumeFeature)
-	}
-	if c.Options.multiLifecycle {
-		features = append(features, multiVerificationFeature)
-	}
 	if c.bundles.peerNative {
 		features = append(features, bundle.NativeFeature)
 	}
@@ -283,9 +277,6 @@ func (c *Client) acceptBundleManifest(info SenderInfo) error {
 }
 
 func (c *Client) bundleTransferEligible() bool {
-	if c.peerMultiResume {
-		return false
-	}
 	return !c.Options.Stdout && !c.Options.SendingText && !c.Options.Ask && !c.Options.ZipFolder && c.Options.HashAlgorithm == defaultHashAlgorithm
 }
 
@@ -825,13 +816,9 @@ func (c *Client) newBundleProgress(indices []int, offsets []int64) func(int64, i
 	return func(position int64, length int) {
 		mu.Lock()
 		defer mu.Unlock()
-		logical := int64(0)
 		for i := range indices {
-			delta := max(int64(0), min(offsets[i]+sizes[i], position+int64(length))-max(offsets[i], position))
-			done[i] += delta
-			logical += delta
+			done[i] += max(int64(0), min(offsets[i]+sizes[i], position+int64(length))-max(offsets[i], position))
 		}
-		c.Options.multiProgress.sent(logical, 0)
 		for current < last && done[current] == sizes[current] {
 			current++
 		}

@@ -1,4 +1,4 @@
-name: Multi transport
+name: Group transport
 on:
   push:
     branches: [main]
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: multi-transport-${{ github.ref }}
+  group: group-transport-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   regression:
@@ -30,35 +30,21 @@ jobs:
       - name: Mesh core race regressions
         run: go test -race -timeout 5m ./src/mesh ./src/meshcontrol ./src/meshexchange ./src/pakekey
       - name: Race and security regressions
-        run: go test -race -timeout 5m ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap)'
-      - name: Build independent endpoints and private TLS DERP fixture
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          go build -o artifacts/croc.exe .
-          go build -tags croc_no_tailcat -o artifacts/relay-only.exe .
-          go test -c -o artifacts/croc-e2e.test.exe ./src/croc
-          go build -o artifacts/transport-fixture.exe ./scripts/transport-fixture
+        run: go test -race -timeout 5m ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Group|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap|Retired)'
+      - name: Build independent endpoints
+        run: go build -o croc-group.exe .
       - name: Sender-authorized mesh control and three real peer CLIs
-        run: python -B scripts/mesh_control_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-control.json
+        run: python -B scripts/mesh_control_e2e.py --binary croc-group.exe --output artifacts/mesh-control.json
       - name: Live peer chunk exchange and measured sender baseline
-        run: python -B scripts/mesh_exchange_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-exchange.json
+        run: python -B scripts/mesh_exchange_e2e.py --binary croc-group.exe --output artifacts/mesh-exchange.json
       - name: Mesh churn crash resume and conditional source loss
-        run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc.exe --output artifacts/mesh-resilience.json
-      - name: Five mixed receivers and real data-plane failure
-        run: python -B scripts/multi_transport_e2e.py --binary artifacts/croc.exe --relay-only artifacts/relay-only.exe --fixture artifacts/transport-fixture.exe --drop-helper artifacts/croc-e2e.test.exe --timeout 120 --output artifacts/mixed.json
-      - name: Existing single and multi regressions
-        run: python -B scripts/multi_e2e.py --binary artifacts/croc.exe --resume
-      - name: Existing lifecycle regressions
-        run: python -B scripts/multi_lifecycle_e2e.py --binary artifacts/croc.exe
-      - name: Existing recovery regressions
-        run: python -B scripts/multi_resume_e2e.py --binary artifacts/croc.exe --rate 4MiB/s
-      - name: Authenticated mesh foundation (no peer sharing)
-        run: python -B scripts/mesh_e2e.py --binary artifacts/croc.exe --fixture artifacts/transport-fixture.exe --output artifacts/mesh.json
+        run: python -B scripts/mesh_resilience_e2e.py --binary croc-group.exe --output artifacts/mesh-resilience.json
+      - name: One-to-one relay regression
+        run: python -B scripts/single_relay_e2e.py --binary croc-group.exe
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: multi-transport-${{ matrix.os }}
+          name: group-transport-${{ matrix.os }}
           path: artifacts/*.json
           retention-days: 7
   operations:
@@ -75,22 +61,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - name: Build actual historical client and candidate
+      - name: Build historical mesh client and candidate
         run: |
-          mkdir -p artifacts/old artifacts/previous artifacts/pre-mesh artifacts/mesh-phase03
-          git archive ebcdc31b413991e4892260b9f43697eb1797f7ca | tar -x -C artifacts/old
+          mkdir -p artifacts/mesh-phase03
           go build -o artifacts/croc .
-          (cd artifacts/old && go build -o ../frozen .)
-          git archive a89697817a2753b0231dad92c60cbdbaf0fa2f1e | tar -x -C artifacts/previous
-          (cd artifacts/previous && go build -o ../phase04 .)
-          git archive 2db89ffadd836df92f88dc5e884fb8cc29723bc5 | tar -x -C artifacts/pre-mesh
-          (cd artifacts/pre-mesh && go build -o ../phase05 .)
           git archive 6d02689856ab3a6d6eef0e4365d62788727a9cfe | tar -x -C artifacts/mesh-phase03
           (cd artifacts/mesh-phase03 && go build -o ../mesh03 .)
-      - name: Compatibility and real relay stop/restart
-        run: python -B scripts/multi_ops_e2e.py --binary artifacts/croc --old artifacts/frozen --previous artifacts/phase04 --output artifacts/ops.json
-      - name: Mesh foundation and actual pre-mesh capability rejection
-        run: python -B scripts/mesh_e2e.py --binary artifacts/croc --previous artifacts/phase05 --output artifacts/mesh-compat.json
       - name: Group room rejects historical phase03 client
         run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc --previous artifacts/mesh03 --interop-only --output artifacts/mesh-interop.json
       - name: Validate existing container and secret-file deployment
@@ -113,6 +89,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: multi-operations
+          name: group-operations
           path: artifacts/*.json
           retention-days: 7

@@ -26,6 +26,13 @@ func TestRelayGroupRoutesPeersAndIsolatesBlockedStreams(t *testing.T) {
 		}
 	}()
 	address, room := socket.Addr().String(), strings.Repeat("a", 64)
+	for _, command := range []string{"create4/" + room + "/2", "join/" + room + "/1"} {
+		old, _, _, _, err := ConnectToTCPServerControlContext(ctx, address, "private", retiredMultiPrefix+command, time.Second)
+		if err == nil {
+			old.Close()
+			t.Fatal("relay accepted a retired multi-room request")
+		}
+	}
 	host, err := CreateGroup(ctx, address, "private", room, 2)
 	if err != nil {
 		t.Fatal(err)

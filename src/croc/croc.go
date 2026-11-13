@@ -40,7 +40,6 @@ import (
 	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/compress"
 	"github.com/schollz/croc/v11/src/crypt"
-	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/message"
 	"github.com/schollz/croc/v11/src/models"
 	"github.com/schollz/croc/v11/src/pakekey"
@@ -133,16 +132,6 @@ type Options struct {
 	ExtendedClipboard bool
 	NoUpdateCheck     bool
 	Transport         TransportMode `json:",omitempty"`
-	ClientRelay       bool          `json:"-"`
-	// Child senders suppress invitations and leave shared temporary sources to the parent.
-	multiChild     bool
-	multiLifecycle bool
-	multiProgress  *receiverTracker
-	multiRecovery  *multiRecoveryClient
-	multiUpload    *uploadLane
-	multiHybrid    bool
-	multiTailcat   tailcatDataTransport
-	meshManifest   []byte // immutable sender snapshot
 }
 
 // TransportMode controls how a sender selects the file-data connection after
@@ -260,12 +249,6 @@ type Client struct {
 	peerPerFileCompression     bool
 	peerInlineMetadata         bool
 	peerProgressiveHash        bool
-	peerMultiVerification      bool
-	peerMultiResume            bool
-	peerMultiHybrid            bool
-	peerMesh                   bool
-	meshSent                   bool // control-owner only
-	meshReceive                atomic.Pointer[meshReceiveState]
 	peerChunkedFileInfo        bool
 	peerStagedTransport        bool
 	peerImplicitTailcatReady   bool
@@ -342,8 +325,6 @@ type Chunk struct {
 
 // FileInfo registers the information about the file
 type FileInfo struct {
-	MultiSHA256  []byte      `json:"ms256,omitempty"`
-	ResumeChunks []byte      `json:"mrc,omitempty"`
 	Name         string      `json:"n,omitempty"`
 	FolderRemote string      `json:"fr,omitempty"`
 	FolderSource string      `json:"fs,omitempty"`
@@ -476,7 +457,7 @@ func newClient(ops Options, transport tailcatDataTransport) (c *Client, err erro
 	c.filesReady = make(chan struct{})
 
 	// initialize throttler
-	if len(c.Options.ThrottleUpload) > 1 && c.Options.IsSender && c.Options.multiUpload == nil {
+	if len(c.Options.ThrottleUpload) > 1 && c.Options.IsSender {
 		upload := c.Options.ThrottleUpload[:len(c.Options.ThrottleUpload)-1]
 		var uploadLimit int64
 		uploadLimit, err = strconv.ParseInt(upload, 10, 64)
@@ -748,9 +729,6 @@ func (c *Client) waitForExternalIP() {
 }
 
 func (c *Client) canRetryTransfer(err error, attempt int) bool {
-	if c.Options.multiLifecycle {
-		return false
-	}
 	if err == nil || c.lifecycleSnapshot().Successful {
 		return false
 	}
@@ -1379,11 +1357,9 @@ func (c *Client) sendCollectFiles(filesInfo []FileInfo) (err error) {
 		}
 		totalFilesSize += fileInfo.Size
 		log.Debugf("file %d info: %+v", i, c.FilesToTransfer[i])
-		if !c.Options.multiChild {
-			fmt.Fprintf(os.Stderr, "\r                                 ")
-			output, _ := termui.Output(os.Stderr)
-			fmt.Fprintf(output, "\rSending %d files (%s)", i, utils.ByteCountDecimal(totalFilesSize))
-		}
+		fmt.Fprintf(os.Stderr, "\r                                 ")
+		output, _ := termui.Output(os.Stderr)
+		fmt.Fprintf(output, "\rSending %d files (%s)", i, utils.ByteCountDecimal(totalFilesSize))
 	}
 	log.Debugf("longestFilename: %+v", c.longestFilename)
 	fname := fmt.Sprintf("%d files", len(c.FilesToTransfer))
@@ -1402,9 +1378,6 @@ func (c *Client) sendCollectFiles(filesInfo []FileInfo) (err error) {
 		}
 	}
 
-	if c.Options.multiChild {
-		return nil
-	}
 	fmt.Fprintf(os.Stderr, "\r                                 ")
 	output, colorEnabled := termui.Output(os.Stderr)
 	if displayName != "" {
@@ -1859,7 +1832,7 @@ func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, t
 		webURL = webReceiveURL(c.Options.SharedSecret)
 	}
 	clipboardNotice := ""
-	if !c.Options.DisableClipboard && !c.Options.multiChild {
+	if !c.Options.DisableClipboard {
 		clipboardText := formatClipboardText(c.Options.SharedSecret, flags.String(), c.Options.ExtendedClipboard)
 		if copyToClipboard(clipboardText, true, c.Options.ExtendedClipboard) {
 			clipboardNotice = "code copied to clipboard"
@@ -1869,9 +1842,7 @@ func (c *Client) Send(filesInfo []FileInfo, emptyFoldersToTransfer []FileInfo, t
 		}
 	}
 	output, colorEnabled := termui.Output(os.Stderr)
-	if !c.Options.multiChild {
-		fmt.Fprint(output, formatSendInstructions(c.Options.SharedSecret, flags.String(), webURL, clipboardNotice, colorEnabled))
-	}
+	fmt.Fprint(output, formatSendInstructions(c.Options.SharedSecret, flags.String(), webURL, clipboardNotice, colorEnabled))
 	if c.Options.ShowQrCode && webURL != "" {
 		showReceiveCommandQrCode(webURL)
 	}
@@ -2469,7 +2440,7 @@ controlLoop:
 		}
 		err = nil
 	}
-	if c.Options.IsSender && state.Successful && !c.Options.multiChild {
+	if c.Options.IsSender && state.Successful {
 		for _, file := range c.FilesToTransfer {
 			if file.TempFile {
 				fmt.Println("Removing " + file.Name)
@@ -2606,20 +2577,6 @@ func (c *Client) processMessageFileInfo(m message.Message) (done bool, err error
 }
 
 func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error) {
-	if c.Options.multiChild {
-		if err = rejectRecoveryNamespace(senderInfo.FilesToTransfer, senderInfo.EmptyFoldersToTransfer); err != nil {
-			return true, err
-		}
-	}
-	if c.peerMultiResume {
-		if err = c.validateResumeManifest(senderInfo); err != nil {
-			return true, err
-		}
-	}
-	if err = c.validateMeshMetadata(senderInfo); err != nil {
-		return true, err
-	}
-	c.peerMultiVerification = supportsFeature(senderInfo.Features, multiVerificationFeature)
 	if c.lifecycleSnapshot().FileInfoTransferred {
 		return true, errors.New("file metadata was already finalized")
 	}
@@ -2710,8 +2667,7 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 		fname = "text message"
 		displayName = ""
 	}
-	resumeConsent := c.peerMultiResume && c.Options.multiRecovery.checkpoint.consented()
-	if (!c.Options.NoPrompt && !resumeConsent) || c.Options.Ask || senderInfo.Ask {
+	if !c.Options.NoPrompt || c.Options.Ask || senderInfo.Ask {
 		output, colorEnabled := termui.Output(os.Stderr)
 		if displayName != "" {
 			fname = quotedFilename(displayName, colorEnabled)
@@ -2748,11 +2704,6 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 			fname = quotedFilename(displayName, colorEnabled)
 		}
 		fmt.Fprintf(output, "\rReceiving %s (%s) \n", fname, utils.ByteCountDecimal(totalSize))
-	}
-	if c.peerMultiResume {
-		if err = c.Options.multiRecovery.checkpoint.accept(); err != nil {
-			return true, err
-		}
 	}
 	output, _ := termui.Output(os.Stderr)
 	fmt.Fprintf(output, "\nReceiving (%s)\n", c.transferDirection())
@@ -2795,10 +2746,6 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 
 	// if no files are to be transferred, then we can end the file transfer process
 	if c.FilesToTransfer == nil {
-		receipt, verifyErr := c.verifyMultiFiles()
-		if verifyErr != nil {
-			return true, verifyErr
-		}
 		c.updateLifecycle(func(state *transferLifecycle) {
 			state.Successful = true
 			state.RecipientRequested = true
@@ -2807,8 +2754,7 @@ func (c *Client) processSenderInfo(senderInfo SenderInfo) (done bool, err error)
 		c.tailcat.terminal.Store(true)
 		c.markTransferStarted()
 		errStopTransfer := message.Send(c.connection(0), c.Key, message.Message{
-			Type:    message.TypeFinished,
-			Message: receipt,
+			Type: message.TypeFinished,
 		})
 		if errStopTransfer != nil {
 			err = errStopTransfer
@@ -2837,27 +2783,6 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	}
 	if m.Version != pakekey.ProtocolVersion {
 		return incompatiblePakeVersionError{got: m.Version}
-	}
-	if c.Options.multiLifecycle && c.Options.IsSender && !supportsFeature(m.Features, multiVerificationFeature) {
-		return errors.New("receiver lacks multi lifecycle verification; upgrade receiver")
-	}
-	c.peerMultiResume = supportsFeature(m.Features, multiResumeFeature) && c.Options.multiRecovery != nil
-	c.peerMesh = c.Options.multiChild && supportsFeature(m.Features, mesh.Feature) && (!c.Options.IsSender || len(c.Options.meshManifest) > 0)
-	if c.Options.IsSender && len(c.Options.meshManifest) > 0 && !c.peerMesh {
-		return recoveryError{"receiver lacks mesh-v1; upgrade receiver (no mesh downgrade)"}
-	}
-	if c.peerMesh && !c.peerMultiResume {
-		return recoveryError{"mesh-v1 requires authenticated multi resume"}
-	}
-	c.peerMultiHybrid = supportsFeature(m.Features, multiHybridFeature) && c.Options.multiChild && (!c.Options.IsSender || c.Options.multiHybrid)
-	if c.Options.IsSender && c.Options.multiHybrid && !c.peerMultiHybrid {
-		return recoveryError{"receiver lacks multi-hybrid-v1; upgrade receiver"}
-	}
-	if c.Options.IsSender && c.Options.multiRecovery != nil && !c.peerMultiResume {
-		return recoveryError{"receiver lacks multi-resume-v1; upgrade receiver"}
-	}
-	if c.Options.multiProgress != nil {
-		c.Options.multiProgress.lifecyclePeer.Store(supportsFeature(m.Features, multiVerificationFeature))
 	}
 	c.tailcat.peerCapable = supportsFeature(m.Features, tailcatFeature)
 	c.tailcat.peerRequired = supportsFeature(m.Features, tailcatRequiredFeature)
@@ -2999,15 +2924,6 @@ func (c *Client) processMessagePakeConfirm(m message.Message, attempt *transferA
 	c.pakeKeys = pakekey.Keys{}
 	c.pakeConfirmationPending = false
 	c.markStartup("peer-pake-complete")
-	c.Options.multiProgress.transition(ReceiverWaiting, "PAKE authenticated")
-	if c.peerMultiResume && !c.Options.IsSender {
-		if err := c.sendRecoveryRequest(); err != nil {
-			return err
-		}
-	}
-	if c.peerMultiHybrid && c.peerMultiResume {
-		return nil
-	}
 	return c.activateSecureChannel(attempt)
 }
 
@@ -3021,7 +2937,6 @@ func (c *Client) activateRelayDataChannels(attempt *transferAttemptState) (err e
 		return err
 	}
 	c.selectedDataTransport.Store(selectedTransportRelay)
-	c.Options.multiProgress.route("croc-relay")
 	attempt.finishTailcatSetup()
 	return c.finishDataTransportActivation()
 }
@@ -3181,36 +3096,9 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 		}
 	}
 	switch m.Type {
-	case message.TypeMeshManifest:
-		err = c.processMeshManifest(m.Bytes)
-	case message.TypeMultiRecoveryRequest, message.TypeMultiRecoveryGrant, message.TypeMultiRecoveryReject, message.TypeMultiRecoveryChallenge, message.TypeMultiRecoveryProof:
-		err = c.processRecovery(m)
-		if err == nil && c.peerMultiHybrid && c.Options.multiRecovery.ready && !c.Options.multiRecovery.transportStarted {
-			c.Options.multiRecovery.transportStarted = true
-			err = c.activateMultiRecoveryTransport(attempt)
-		}
-	case message.TypeMultiCancel:
-		if !c.Options.IsSender || !c.Options.multiLifecycle {
-			return true, errors.New("unexpected multi cancel")
-		}
-		c.Options.multiProgress.requestOutcome(ReceiverCancelled, "receiver cancelled")
-		_ = message.Send(c.connection(0), c.Key, message.Message{Type: message.TypeMultiCancelAck})
-		return true, errors.New("receiver cancelled")
-	case message.TypeMultiCancelAck:
-		if c.Options.IsSender || !c.Options.multiLifecycle || c.Options.multiProgress == nil {
-			return true, errors.New("unexpected multi cancel acknowledgement")
-		}
-		c.Options.multiProgress.cancelAckOnce.Do(func() { close(c.Options.multiProgress.cancelAck) })
-		return false, nil
 	case message.TypeBundleRequest, message.TypeBundleOffer, message.TypeBundleReady, message.TypeBundleDone, message.TypeBundleClosed:
 		err = bundleVisibleError(c.processBundleMessage(m, attempt))
 	case message.TypeFinished:
-		if c.Options.multiLifecycle && c.Options.IsSender {
-			if m.Message != multiVerificationFeature {
-				return false, errors.New("receiver did not verify multi transfer")
-			}
-			c.Options.multiProgress.verified()
-		}
 		err = message.Send(c.connection(0), c.Key, message.Message{
 			Type: message.TypeFinished,
 		})
@@ -3237,13 +3125,6 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 	case message.TypeExternalIP:
 		done, err = c.processExternalIP(m)
 	case message.TypeError:
-		if c.Options.multiProgress != nil {
-			state, reason := ReceiverFailed, "receiver reported failure"
-			if m.Message == "multi receiver cancelled" || m.Message == "refusing files" {
-				state, reason = ReceiverCancelled, "receiver cancelled"
-			}
-			c.Options.multiProgress.requestOutcome(state, reason)
-		}
 		// c.spinner.Stop()
 		log.Trace("Peer initiates interruption of my loops and goroutines")
 		c.stop.Cancel()
@@ -3279,11 +3160,6 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 			return
 		}
 		c.peerReconnectVersion = remoteFile.ReconnectVersion
-		if c.peerMultiResume {
-			if err = validateResumeRanges(remoteFile.CurrentFileChunkRanges, c.FilesToTransfer[remoteFile.FilesToTransferCurrentNum].Size); err != nil {
-				return true, err
-			}
-		}
 		c.peerPerFileCompression = supportsFeature(remoteFile.Features, perFileCompressionFeature)
 		if c.peerInlineMetadata {
 			c.ExternalIPConnected = preferredPeerIP(c.ExternalIPConnected, remoteFile.ExternalIP)
@@ -3295,11 +3171,6 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 			c.FilesToTransfer[c.FilesToTransferCurrentNum].Size,
 			models.TCP_BUFFER_SIZE/2,
 		)
-		if c.Options.IsSender && c.peerMultiResume {
-			size := c.FilesToTransfer[remoteFile.FilesToTransferCurrentNum].Size
-			missing := utils.ChunkRangesBytes(remoteFile.CurrentFileChunkRanges, size, models.TCP_BUFFER_SIZE/2)
-			c.Options.multiProgress.recovered(remoteFile.FilesToTransferCurrentNum, size-missing)
-		}
 		log.Debugf("current file has %d requested chunks", c.CurrentFileChunkCount)
 		c.updateLifecycle(func(state *transferLifecycle) { state.RecipientRequested = true })
 		c.markTransferStarted()
@@ -3358,9 +3229,6 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 func (c *Client) updateIfSenderChannelSecured() (err error) {
 	state := c.lifecycleSnapshot()
 	if c.Options.IsSender && state.ChannelSecured && !state.FileInfoTransferred {
-		if c.Options.multiRecovery != nil && !c.Options.multiRecovery.ready {
-			return nil
-		}
 		if err := c.waitForFilesReady(c.stop.ctx); err != nil {
 			return err
 		}
@@ -3382,9 +3250,6 @@ func (c *Client) updateIfSenderChannelSecured() (err error) {
 				return
 			}
 			c.nextReconnectRoom = nextReconnectRoom
-		}
-		if err := c.sendMeshManifest(); err != nil {
-			return err
 		}
 		err = c.sendSenderInfo(SenderInfo{
 			FilesToTransfer:        c.FilesToTransfer,
@@ -3450,7 +3315,7 @@ func (c *Client) recipientInitializeFile() (err error) {
 	if errOpen == nil {
 		stat, _ := c.CurrentFile.Stat()
 		truncate = stat.Size() != c.FilesToTransfer[c.FilesToTransferCurrentNum].Size
-		if !truncate && !c.peerMultiResume {
+		if !truncate {
 			// recipient requests the file and chunks (if empty, then should receive all chunks)
 			// TODO: determine the missing chunks
 			c.CurrentFileChunkRanges = utils.MissingChunks(
@@ -3480,31 +3345,16 @@ func (c *Client) recipientInitializeFile() (err error) {
 			return err
 		}
 	}
-	if c.peerMultiResume {
-		cp := c.Options.multiRecovery.checkpoint
-		cp.mu.Lock()
-		plan := cp.plans[c.FilesToTransferCurrentNum]
-		cp.mu.Unlock()
-		if plan == nil {
-			return recoveryError{"missing verified chunk plan"}
-		}
-		c.CurrentFileChunkRanges = append([]int64(nil), plan.ranges...)
-	}
 	c.markFileWrittenByReceiver(c.FilesToTransferCurrentNum)
 	return
 }
 
 func (c *Client) recipientGetFileReady(finished bool) (err error) {
 	if finished {
-		receipt, verifyErr := c.verifyMultiFiles()
-		if verifyErr != nil {
-			return verifyErr
-		}
 		// TODO: do the last finishing stuff
 		log.Debug("finished")
 		err = message.Send(c.connection(0), c.Key, message.Message{
-			Type:    message.TypeFinished,
-			Message: receipt,
+			Type: message.TypeFinished,
 		})
 		if err != nil {
 			return
@@ -3739,9 +3589,6 @@ func (c *Client) updateIfRecipientHasFileInfo() (err error) {
 
 func (c *Client) fmtPrintUpdate() {
 	c.finishedNum++
-	if c.Options.multiChild && c.Options.IsSender {
-		return
-	}
 	if display := c.progressDisplaySnapshot(); display != nil {
 		display.completeFile(c.finishedNum)
 		return
@@ -3926,31 +3773,14 @@ func (c *Client) receiveData(i int, dataConn *comm.Comm, attempt *transferAttemp
 			return
 		}
 		receiveFile := c.CurrentFile
-		fileIndex := c.FilesToTransferCurrentNum
 		c.receiveMutex.Unlock()
 
 		// os.File supports concurrent WriteAt calls. Keep disk I/O outside the
 		// state lock so all relay connections can write in parallel.
-		if c.peerMultiResume {
-			if err = c.Options.multiRecovery.checkpoint.claimWrite(fileIndex, positionInt64, len(data)-8); err != nil {
-				attempt.report(err)
-				return
-			}
-		}
-		if c.peerMesh {
-			err = c.acceptMeshChunk(fileIndex, receiveFile, positionInt64, data[8:])
-		} else {
-			_, err = receiveFile.WriteAt(data[8:], positionInt64)
-		}
+		_, err = receiveFile.WriteAt(data[8:], positionInt64)
 		if err != nil {
 			attempt.report(err)
 			return
-		}
-		if c.peerMultiResume {
-			if err = c.Options.multiRecovery.checkpoint.onWrite(fileIndex, receiveFile, positionInt64, len(data)-8); err != nil {
-				attempt.report(err)
-				return
-			}
 		}
 
 		c.receiveMutex.Lock()
@@ -4034,9 +3864,7 @@ func chunkFits(size int64, position uint64, payloadLength int) error {
 }
 
 func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *requestedChunkQueue, attempt *transferAttemptState) {
-	var permit *uploadPermit
 	defer func() {
-		permit.finish(0, 0)
 		if r := recover(); r != nil {
 			attempt.report(fmt.Errorf("send data panic: %v", r))
 		}
@@ -4071,17 +3899,6 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			attempt.report(errRead)
 			return
 		}
-		permit = nil
-		if c.Options.multiUpload != nil {
-			var err error
-			permit, err = c.Options.multiUpload.acquire(attempt.ctx, n)
-			if err != nil {
-				if attempt.ctx.Err() == nil {
-					attempt.report(err)
-				}
-				return
-			}
-		}
 		if c.limiter != nil {
 			r := c.limiter.ReserveN(time.Now(), n)
 			log.Debugf("Limiting Upload for %d", r.Delay())
@@ -4110,37 +3927,15 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, plain, c.dataAEAD)
 			}
 			if err != nil {
-				permit.finish(0, 0)
 				attempt.report(err)
 				return
 			}
 			encryptedBuffer = dataToSend
-			if c.Options.multiUpload != nil {
-				err = dataConn.Connection().SetWriteDeadline(time.Now().Add(c.Options.multiUpload.writeTimeout))
-				if err != nil {
-					permit.finish(0, 0)
-					attempt.report(err)
-					return
-				}
-			}
-			written, err := dataConn.Write(dataToSend)
-			payloadWritten := int64(n)
-			if err != nil {
-				payloadWritten = 0
-			}
-			permit.finish(payloadWritten, int64(written))
-			if err != nil {
+			if err = dataConn.Send(dataToSend); err != nil {
 				if c.ctxErr() == nil {
 					attempt.report(transferDisconnectError{err: err})
 				}
 				return
-			}
-			if c.Options.multiProgress != nil {
-				logical := int64(n)
-				if queue.progress != nil {
-					logical = 0
-				}
-				c.Options.multiProgress.sent(logical, int64(n))
 			}
 			if queue.progress != nil {
 				queue.progress(readingPos, n)

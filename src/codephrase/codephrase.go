@@ -187,11 +187,20 @@ func ParseSSH(secret string) (SSHComponents, error) {
 	}, nil
 }
 
+var ErrRetiredMultiCode = errors.New("legacy multi-room invitations are retired; start a new mesh-transfer or auto-transfer session")
+
+func IsRetiredMultiCode(code string) bool {
+	return strings.HasPrefix(code, "m1-") || strings.HasPrefix(code, "mc1-")
+}
+
 // Parse resolves a croc code into the relay room and PAKE passphrase used by
 // the protocol. Exactly three lowercase ASCII words use the current three-word
 // format. Four lowercase ASCII words keep compatibility with the previous
 // four-word format; every other valid code uses croc's legacy byte-based split.
 func Parse(secret string) (Components, error) {
+	if IsRetiredMultiCode(secret) {
+		return Components{}, ErrRetiredMultiCode
+	}
 	if strings.HasPrefix(secret, "a1-") {
 		return Components{}, errors.New("auto invitation requires auto-transfer; not a file-transfer code")
 	}
@@ -200,20 +209,6 @@ func Parse(secret string) (Components, error) {
 	}
 	if strings.HasPrefix(secret, "m2-") {
 		return Components{}, errors.New("mesh control invitation requires mesh-control; not a file-transfer code")
-	}
-	if strings.HasPrefix(secret, "mc1-") {
-		parts := strings.Split(secret, "-")
-		if len(parts) != 3 {
-			return Components{}, errors.New("invalid multi child code")
-		}
-		for _, part := range parts[1:] {
-			b, err := hex.DecodeString(part)
-			if err != nil || len(b) != 32 {
-				return Components{}, errors.New("invalid multi child code")
-			}
-		}
-		digest := sha256.Sum256([]byte("croc-multi-child-v1/" + parts[1]))
-		return Components{RoomName: hex.EncodeToString(digest[:]), PAKEPassphrase: parts[2], Format: Format("multi-child-v1")}, nil
 	}
 	if len(secret) < 6 {
 		return Components{}, ErrCodeTooShort

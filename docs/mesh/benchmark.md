@@ -1,5 +1,9 @@
 # Measured experimental mesh benchmarks
 
+The numerical results below are historical. They include multi-room baselines
+from before that transport was removed. The commands in the final section
+measure the current group transport.
+
 The implementation is an experimental private-relay mesh, not a WAN or general
 production throughput guarantee. Results below are actual processes and bytes,
 not modeled egress counters. All reported successful samples verify full SHA256.
@@ -186,13 +190,9 @@ timestamps. No universal speed or offload percentage is promised.
 ## Copyable measurements and isolated loss lab
 
 ```powershell
-go build -o bin/croc-mesh05.exe .
-go build -o bin/transport-fixture.exe ./scripts/transport-fixture
-python -B scripts/mesh_benchmark.py --binary bin/croc-mesh05.exe --fixture bin/transport-fixture.exe --counts 2,5,10,20 --sizes 100000000 --modes single,native_relay,native_direct,mesh_baseline,mesh --repeats 3 --timeout 600 --output benchmark-100MB.json
-python -B scripts/mesh_benchmark.py --binary bin/croc-mesh05.exe --counts 5 --sizes 4194304 --modes mesh_baseline,mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output benchmark-profiles.json
-python -B scripts/mesh_benchmark.py --binary bin/croc-mesh05.exe --fixture bin/transport-fixture.exe --counts 5 --sizes small --modes single,native_relay,native_direct,mesh_baseline,mesh --repeats 3 --timeout 180 --output benchmark-small.json
-python -B scripts/mesh_benchmark.py --binary bin/croc-mesh05.exe --counts 5 --sizes 100000000 --modes native_relay,mesh --profiles constrained --repeats 3 --timeout 600 --output benchmark-constrained-100MB.json
-python -B scripts/mesh_benchmark.py --binary bin/croc-mesh05.exe --counts 2 --sizes 1000000000 --modes native_relay,mesh --repeats 3 --timeout 900 --output benchmark-1GB.json
+go build -o bin/croc.exe .
+python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 2,5,10,20 --sizes 4194304 --modes mesh_baseline,mesh --repeats 3 --timeout 180 --output benchmark-group.json
+python -B scripts/mesh_benchmark.py --binary bin/croc.exe --counts 5 --sizes 4194304 --modes mesh_baseline,mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output benchmark-profiles.json
 ```
 
 Linux Docker lab, after creating a private relay password file and selecting a

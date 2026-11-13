@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/schollz/croc/v11/src/bundle"
 	"github.com/schollz/croc/v11/src/comm"
 	log "github.com/schollz/croc/v11/src/logger"
-	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/message"
 	"github.com/schollz/croc/v11/src/redact"
 )
@@ -213,18 +211,6 @@ func (c *Client) activateSecureChannel(attempt *transferAttemptState) (err error
 
 func (c *Client) pakeFeatures() []string {
 	features := []string{inlinePeerMetadataFeature, progressiveFileHashFeature, chunkedFileInfoFeature, stagedTransportFeature, implicitTailcatReadyFeature, bundle.Feature, bundle.NativeFeature}
-	if c.Options.multiChild && (!c.Options.IsSender || len(c.Options.meshManifest) > 0) {
-		features = append(features, mesh.Feature)
-	}
-	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiRecovery != nil) {
-		features = append(features, multiResumeFeature)
-	}
-	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiHybrid) {
-		features = append(features, multiHybridFeature)
-	}
-	if c.Options.multiChild && (!c.Options.IsSender || c.Options.multiLifecycle) {
-		features = append(features, multiVerificationFeature)
-	}
 	if !c.localTailcatSupported() {
 		return features
 	}
@@ -254,7 +240,7 @@ func (c *Client) tailcatFallbackAllowed() bool {
 
 func (c *Client) autoTailcatEligible() bool {
 	transferBytes := c.tailcat.transferBytes.Load()
-	eligible := c.Options.multiHybrid || transferBytes >= autoTailcatThresholdBytes
+	eligible := transferBytes >= autoTailcatThresholdBytes
 	c.tailcat.autoDecisionOnce.Do(func() {
 		selected := TransportRelay
 		if eligible {
@@ -307,7 +293,7 @@ func (c *Client) startTailcatPreparation() {
 	if !ok || !dataTransport.Available() || c.Options.Transport == TransportRelay || c.Options.OnlyLocal {
 		return
 	}
-	if c.Options.Transport == TransportAuto && !c.autoTailcatEligible() {
+	if c.Options.Transport == TransportAuto && c.tailcat.transferBytes.Load() < autoTailcatThresholdBytes {
 		return
 	}
 	c.tailcat.prepareOnce.Do(func() {
@@ -350,9 +336,6 @@ func (c *Client) peerRequiresTailcat() bool {
 }
 
 func (c *Client) tailcatPathEvent(status string) {
-	if after, ok := strings.CutPrefix(status, "path="); ok {
-		c.updateMultiTailcatRoute(after)
-	}
 	log.Debugf("Tailcat transport: %s", status)
 }
 
@@ -375,7 +358,6 @@ func (c *Client) installTailcatBundle(bundle *tailcatDataBundle, cleanup func(),
 	bundle.addCleanup(cleanup)
 	c.closeTailcatBundle()
 	c.selectedDataTransport.Store(selectedTransportTailcat)
-	c.updateMultiTailcatRoute(tailcatBundlePath(bundle))
 	c.replaceDataConnections(bundle.connections)
 	c.tailcat.bundleMu.Lock()
 	c.tailcat.bundle = bundle

@@ -32,10 +32,10 @@ def main():
         relay = work/('stock.exe' if os.name == 'nt' else 'stock')
         subprocess.run(['go', 'build', '-buildvcs=false', '-o', str(relay), '.'], cwd=source, check=True)
         subprocess.run([sys.executable, '-B', str(root/'scripts/auto_transfer_e2e.py'), '--binary', binary, '--relay-binary', str(relay), '--output', str(output)], cwd=root, check=True)
-        subprocess.run([sys.executable, '-B', str(root/'scripts/multi_e2e.py'), '--binary', binary, '--relay-binary', str(relay), '--resume'], cwd=root, check=True)
+        subprocess.run([sys.executable, '-B', str(root/'scripts/single_relay_e2e.py'), '--binary', binary, '--relay-binary', str(relay)], cwd=root, check=True)
         report = json.loads(output.read_text())
         report.update(stock_relay_commit=STOCK, stock_tcp_sha256=hashlib.sha256((source/'src/tcp/tcp.go').read_bytes()).hexdigest(), relay_multi_extensions_present=False)
-        report['manual_multi_default_client_coordination'] = dict(receivers=[2, 5], files_per_receiver=13, resume_enabled=True, one_to_one_regression=True, all_checksums_verified=True)
+        report['one_to_one_regression'] = dict(files=13, all_checksums_verified=True)
         output.write_text(json.dumps(report, indent=2)+'\n')
 
 

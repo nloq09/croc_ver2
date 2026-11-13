@@ -30,41 +30,33 @@ var ErrMessageTooLarge = errors.New("message too large after decompression")
 type Type string
 
 const (
-	TypeMeshManifest           Type = "mesh-manifest-v1"
-	TypeMultiRecoveryRequest   Type = "multi-recovery-request"
-	TypeMultiRecoveryGrant     Type = "multi-recovery-grant"
-	TypeMultiRecoveryReject    Type = "multi-recovery-reject"
-	TypeMultiRecoveryChallenge Type = "multi-recovery-challenge"
-	TypeMultiRecoveryProof     Type = "multi-recovery-proof"
-	TypeMultiCancel            Type = "multi-cancel"
-	TypeMultiCancelAck         Type = "multi-cancel-ack"
-	TypeBundleRequest          Type = "bundle-request"
-	TypeBundleOffer            Type = "bundle-offer"
-	TypeBundleReady            Type = "bundle-ready"
-	TypeBundleDone             Type = "bundle-done"
-	TypeBundleClosed           Type = "bundle-closed"
-	TypePAKE                   Type = "pake"
-	TypePAKEConfirm            Type = "pake-confirm"
-	TypeTailcatOffer           Type = "tailcat-offer"
-	TypeTailcatStatus          Type = "tailcat-status"
-	TypeTransportSelect        Type = "transport-select"
-	TypeExternalIP             Type = "externalip"
-	TypeFinished               Type = "finished"
-	TypeError                  Type = "error"
-	TypeCloseRecipient         Type = "close-recipient"
-	TypeCloseSender            Type = "close-sender"
-	TypeRecipientReady         Type = "recipientready"
-	TypeFileInfo               Type = "fileinfo"
-	TypeFileInfoStart          Type = "fileinfo-start"
-	TypeFileInfoBatch          Type = "fileinfo-batch"
-	TypeFileInfoEnd            Type = "fileinfo-end"
-	TypeFilePrepared           Type = "file-prepared"
-	TypeExactHashRequest       Type = "exact-hash-request"
-	TypeExactHashResult        Type = "exact-hash-result"
-	TypeRelayStandby           Type = "relay-standby"
-	TypeRelayRamp              Type = "relay-ramp"
-	TypeSSHAuthorize           Type = "ssh-authorize"
-	TypeSSHOffer               Type = "ssh-offer"
+	TypeBundleRequest    Type = "bundle-request"
+	TypeBundleOffer      Type = "bundle-offer"
+	TypeBundleReady      Type = "bundle-ready"
+	TypeBundleDone       Type = "bundle-done"
+	TypeBundleClosed     Type = "bundle-closed"
+	TypePAKE             Type = "pake"
+	TypePAKEConfirm      Type = "pake-confirm"
+	TypeTailcatOffer     Type = "tailcat-offer"
+	TypeTailcatStatus    Type = "tailcat-status"
+	TypeTransportSelect  Type = "transport-select"
+	TypeExternalIP       Type = "externalip"
+	TypeFinished         Type = "finished"
+	TypeError            Type = "error"
+	TypeCloseRecipient   Type = "close-recipient"
+	TypeCloseSender      Type = "close-sender"
+	TypeRecipientReady   Type = "recipientready"
+	TypeFileInfo         Type = "fileinfo"
+	TypeFileInfoStart    Type = "fileinfo-start"
+	TypeFileInfoBatch    Type = "fileinfo-batch"
+	TypeFileInfoEnd      Type = "fileinfo-end"
+	TypeFilePrepared     Type = "file-prepared"
+	TypeExactHashRequest Type = "exact-hash-request"
+	TypeExactHashResult  Type = "exact-hash-result"
+	TypeRelayStandby     Type = "relay-standby"
+	TypeRelayRamp        Type = "relay-ramp"
+	TypeSSHAuthorize     Type = "ssh-authorize"
+	TypeSSHOffer         Type = "ssh-offer"
 )
 
 // FeatureSSHRendezvous marks the unencrypted PAKE negotiation for a shared
@@ -114,9 +106,6 @@ func encodeWithLimit(key []byte, m Message, maxJSONSize int) (b []byte, err erro
 	if isBundle(m.Type) && len(b) > bundle.MaxControlBytes {
 		return nil, fmt.Errorf("%w: bundle control exceeds 16 KiB", ErrMessageTooLarge)
 	}
-	if m.Type == TypeMeshManifest && len(b) > 12*1024*1024 {
-		return nil, fmt.Errorf("%w: mesh control exceeds 12 MiB", ErrMessageTooLarge)
-	}
 	b = compress.Compress(b)
 	if key != nil {
 		log.Debugf("writing %s message (encrypted)", m.Type)
@@ -152,9 +141,6 @@ func DecodeWithLimit(key []byte, b []byte, maxJSONSize int64) (m Message, err er
 		}
 		if err = json.Unmarshal(b, &header); err != nil {
 			return
-		}
-		if header.Type == TypeMeshManifest && len(b) > 12*1024*1024 {
-			return m, fmt.Errorf("%w: mesh control exceeds 12 MiB", ErrMessageTooLarge)
 		}
 		if isBundle(header.Type) {
 			return m, fmt.Errorf("%w: bundle control exceeds 16 KiB", ErrMessageTooLarge)

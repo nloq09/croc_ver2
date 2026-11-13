@@ -1,4 +1,4 @@
-"""Build croc first; python scripts/multi_e2e.py --binary bin/croc.exe.
+"""Build croc first; python scripts/single_relay_e2e.py --binary bin/croc.exe.
 
 Real subprocess transfers through a private loopback relay, bounded by timeouts.
 Logs and invitations stay in the temporary directory and are removed on exit.
@@ -7,7 +7,6 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import secrets
 import re
 import socket
 import subprocess
@@ -19,11 +18,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', required=True)
     parser.add_argument('--relay-binary', help='optional unmodified stock croc relay')
-    parser.add_argument('--resume', action='store_true')
     args = parser.parse_args()
     binary = str(Path(args.binary).resolve())
     relay_binary = str(Path(args.relay_binary).resolve()) if args.relay_binary else binary
-    with tempfile.TemporaryDirectory(prefix='croc-multi-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='croc-single-') as tmp:
         root = Path(tmp)
         sockets = [socket.socket() for _ in range(2)]
         for sock in sockets:
@@ -79,39 +77,22 @@ def main():
                 (source / f'small-{index}.txt').write_bytes(f'file {index}\n'.encode() * 37)
             paths = sorted(source.iterdir())
             expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
-            for count in (2, 5, 1):
-                code = 'm1-' + secrets.token_hex(32) if count > 1 else '1234-e2e-single'
-                name = f'sender-{count}'
-                flags = ['--multi', '--max-receivers', str(count), '--multi-until', str(count)] if count > 1 else ['--no-local', '--transport', 'relay']
-                if args.resume and count > 1:
-                    flags.append('--multi-resume')
-                sender = start(name, [*common, 'send', *flags, *map(str, paths)], code)
-                deadline = time.monotonic() + 15
-                while True:
-                    text = (root / (name + '.log')).read_text(errors='replace')
-                    if ('Multi session ready' if count > 1 else 'Sending') in text:
-                        break
-                    if sender.poll() is not None or time.monotonic() > deadline:
-                        raise AssertionError(f'{name} did not become ready')
-                    time.sleep(.05)
-                if count > 1:
-                    wrong = start(f'wrong-{count}', common, 'm1-' + secrets.token_hex(32))
-                    if wrong.wait(timeout=30) == 0:
-                        raise AssertionError('wrong invitation accepted')
-                receivers, outputs = [], []
-                for index in range(count):
-                    dest = root / f'output-{count}-{index}'
-                    dest.mkdir()
-                    outputs.append(dest)
-                    receivers.append(start(f'receiver-{count}-{index}', [*common, '--out', str(dest)], code))
-                for index, receiver in enumerate(receivers):
-                    wait(receiver, f'receiver {count}/{index}')
-                wait(sender, name)
-                for dest in outputs:
-                    for filename, digest in expected.items():
-                        actual = hashlib.sha256((dest / filename).read_bytes()).hexdigest()
-                        assert actual == digest, f'checksum mismatch: {filename}'
-                print(f'PASS: {count} concurrent receiver(s), {len(paths)} files each, all SHA-256 match')
+            code = '1234-e2e-single'
+            sender = start('sender', [*common, 'send', '--no-local', '--transport', 'relay', *map(str, paths)], code)
+            deadline = time.monotonic() + 15
+            while 'Sending' not in (root / 'sender.log').read_text(errors='replace'):
+                if sender.poll() is not None or time.monotonic() > deadline:
+                    raise AssertionError('sender did not become ready')
+                time.sleep(.05)
+            dest = root / 'output'
+            dest.mkdir()
+            receiver = start('receiver', [*common, '--out', str(dest)], code)
+            wait(receiver, 'receiver')
+            wait(sender, 'sender')
+            for filename, digest in expected.items():
+                actual = hashlib.sha256((dest / filename).read_bytes()).hexdigest()
+                assert actual == digest, f'checksum mismatch: {filename}'
+            print(f'PASS: one-to-one transfer, {len(paths)} files, all SHA-256 match')
             for filename, digest in expected.items():
                 print(f'SHA256 {filename} {digest}')
         finally:

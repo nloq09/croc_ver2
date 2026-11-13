@@ -1,5 +1,7 @@
 # Phase 01: multi-receiver MVP
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Base: upstream `main`, `f4cfdc17e06ac8a5834e146666798170138c3391`, croc
 11.6.4. Implementation branch: `feat/multi-receiver-mvp`. Module remains
 `github.com/schollz/croc/v11`; no dependency or release version changes.

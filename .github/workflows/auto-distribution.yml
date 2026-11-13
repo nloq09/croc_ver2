@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: '3.14'
       - name: Authenticated selection, chunk spreading, measured source speed and fallback races
-        run: go test -race -timeout 90s ./src/tcp ./src/relayrooms ./src/autotransfer ./src/cli ./src/meshcontrol ./src/meshexchange -run 'Test(RelayGroup|ClientRooms|ClientRelay|Auto|SchedulerSpeed|SchedulerChunkSpreading|SchedulerSpread|ColdCohort|MeshSpeed|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
+        run: go test -race -timeout 90s ./src/tcp ./src/autotransfer ./src/cli ./src/meshcontrol ./src/meshexchange -run 'Test(RelayGroup|GroupReadiness|Retired|ClientRelay|Auto|SchedulerSpeed|SchedulerChunkSpreading|SchedulerSpread|ColdCohort|MeshSpeed|MeshSlowSeeder|LargeSchedulerSlow)' -count=1
       - name: Build independent automatic endpoints
         run: go build -o croc-auto.exe .
       - name: One relay room and one connection per endpoint with final SHA256

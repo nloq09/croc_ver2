@@ -17,7 +17,6 @@ import (
 	"github.com/schollz/croc/v11/src/comm"
 	"github.com/schollz/croc/v11/src/mesh"
 	"github.com/schollz/croc/v11/src/pakekey"
-	"github.com/schollz/croc/v11/src/relayrooms"
 	"github.com/schollz/croc/v11/src/tcp"
 	"golang.org/x/crypto/hkdf"
 	"golang.org/x/time/rate"
@@ -71,12 +70,9 @@ type Options struct {
 	// ContinuePeers retains only existing signed, expiring pair leases if the
 	// source connection disappears. No offline join, renewal or new authority.
 	ContinuePeers bool
-	// ClientRelay uses only ordinary two-party rooms on unmodified croc relays.
-	ClientRelay bool
-	// GroupRelay creates or joins a relay group. Group borrows an existing
-	// member connection, as used when auto-transfer starts its file engine.
-	GroupRelay bool
-	Group      *tcp.Group
+	// Group borrows the member connection already opened by auto-transfer.
+	// Standalone mesh commands create or join their own group.
+	Group *tcp.Group
 }
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
@@ -93,7 +89,6 @@ func admissionMaterial(code, parent, nonce string) ([]byte, string) {
 	_, _ = io.ReadFull(hkdf.New(sha256.New, []byte(code), []byte(nonce), []byte(binding)), secret)
 	return secret, binding
 }
-func admissionRoom(nonce string) string { return digest([]byte(Feature + "/room/" + nonce)) }
 
 type Peer struct {
 	ID      string `json:"id"`
@@ -180,7 +175,6 @@ type Coordinator struct {
 	manifestDigest string
 	public         ed25519.PublicKey
 	private        ed25519.PrivateKey
-	parent         relayrooms.Parent
 	ctx            context.Context
 	cancel         context.CancelFunc
 	closeOnce      sync.Once
@@ -221,18 +215,10 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	var parent relayrooms.Parent
-	if o.Group != nil {
-		if o.Group.ID() != tcp.GroupOwner {
-			cancel()
-			return nil, ErrProtocol
-		}
-	} else if o.GroupRelay {
+	if o.Group == nil {
 		o.Group, e = tcp.CreateGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
-	} else if o.ClientRelay {
-		parent, e = relayrooms.Listen(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
-	} else {
-		parent, e = tcp.CreateMultiScaled(ctx, o.Relay, o.Password, id, min(20, cfg.MaxPeers+cfg.MaxPending))
+	} else if o.Group.ID() != tcp.GroupOwner {
+		e = ErrProtocol
 	}
 	if e != nil {
 		cancel()
@@ -240,7 +226,7 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, fmt.Errorf("%w: relay allocation unavailable: %w", ErrAdmission, e)
 	}
 	m := trusted.Snapshot()
-	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, parent: parent, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}
+	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}
 	if chunkCapability(o.Chunks) == ScaleFeature {
 		a.joins = rate.NewLimiter(4, 20)
 	}
@@ -250,12 +236,7 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	return a, nil
 }
 func (a *Coordinator) Close() {
-	a.closeOnce.Do(func() {
-		a.cancel()
-		if a.parent != nil {
-			a.parent.Close()
-		}
-	})
+	a.closeOnce.Do(a.cancel)
 	a.wg.Wait()
 }
 func (a *Coordinator) Members() []Peer { a.mu.Lock(); defer a.mu.Unlock(); return a.snapshotLocked() }
@@ -311,17 +292,7 @@ func (a *Coordinator) acceptLoop(parent string) {
 	defer a.wg.Done()
 	slots := make(chan struct{}, a.config.MaxPending)
 	for {
-		var nonce string
-		var wire *comm.Comm
-		var member uint32
-		var e error
-		if a.options.Group != nil {
-			var token [32]byte
-			wire, member, token, e = a.options.Group.Accept(a.ctx, tcp.GroupMesh, 0, [32]byte{})
-			nonce = hex.EncodeToString(token[:])
-		} else {
-			nonce, e = a.parent.Next()
-		}
+		wire, member, token, e := a.options.Group.Accept(a.ctx, tcp.GroupMesh, 0, [32]byte{})
 		if e != nil {
 			a.cancel()
 			return
@@ -332,15 +303,8 @@ func (a *Coordinator) acceptLoop(parent string) {
 			a.attempts++
 		}
 		a.mu.Unlock()
-		reject := func() {
-			if wire != nil {
-				wire.Close()
-			} else {
-				_ = a.parent.Release(nonce)
-			}
-		}
 		if !allowed {
-			reject()
+			wire.Close()
 			continue
 		}
 		select {
@@ -349,10 +313,10 @@ func (a *Coordinator) acceptLoop(parent string) {
 				var once sync.Once
 				release := func() { once.Do(func() { <-slots }) }
 				defer release()
-				a.serve(parent, nonce, member, wire, release)
+				a.serve(parent, hex.EncodeToString(token[:]), member, wire, release)
 			})
 		default:
-			reject()
+			wire.Close()
 		}
 	}
 }
@@ -547,16 +511,6 @@ func (a *Coordinator) remove(p *controlPeer) {
 func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, releasePending func()) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	defer cancel()
-	if a.parent != nil {
-		defer a.parent.Release(nonce)
-		authCtx, authCancel := context.WithTimeout(ctx, a.config.HandshakeTimeout)
-		var e error
-		c, _, _, _, e = tcp.ConnectToTCPServerControlContext(authCtx, a.options.Relay, a.options.Password, admissionRoom(nonce), a.config.HandshakeTimeout)
-		authCancel()
-		if e != nil {
-			return
-		}
-	}
 	secret, binding := admissionMaterial(a.options.Invitation, parent, nonce)
 	s, e := Handshake(ctx, c, secret, 1, pakekey.PurposeMeshAdmission, binding, a.config.HandshakeTimeout)
 	clear(secret)
@@ -591,12 +545,7 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 		return
 	}
 	defer a.remove(p)
-	if a.options.Group != nil {
-		e = a.options.Group.Allow(ctx, member)
-	} else {
-		e = a.parent.Activate(nonce)
-	}
-	if e != nil {
+	if e = a.options.Group.Allow(ctx, member); e != nil {
 		return
 	}
 	if s.Send(Control{Kind: "HELLO", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Member: &p.peer}) != nil {

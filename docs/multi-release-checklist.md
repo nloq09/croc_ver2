@@ -1,5 +1,7 @@
 # Fork phase05 release and rollback checklist
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 This is a fork feature. No tag, public service, binary release or deployment is
 created by implementing this phase. Keep normal upstream version provenance and
 label fork artifacts/release notes so users can distinguish their capabilities.

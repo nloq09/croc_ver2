@@ -22,13 +22,11 @@ import (
 	"github.com/schollz/croc/v11/src/models"
 	"github.com/schollz/croc/v11/src/publicrelay"
 	"github.com/schollz/croc/v11/src/storeclient"
-	"github.com/schollz/croc/v11/src/tailcattransport"
 	"github.com/schollz/croc/v11/src/tcp"
 	"github.com/schollz/croc/v11/src/termui"
 	"github.com/schollz/croc/v11/src/utils"
 	buildversion "github.com/schollz/croc/v11/src/version"
 	"github.com/schollz/pake/v3"
-	"golang.org/x/term"
 )
 
 // Version specifies the version
@@ -92,7 +90,7 @@ func newApp() *cli.App {
 		meshControlCommand(),
 		meshTransferCommand(),
 		{
-			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, multi capability and password",
+			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, group room support and password",
 			Flags: []cli.Flag{&cli.StringFlag{Name: "ports", Usage: "comma-separated control/data ports; defaults to control port"}, &cli.DurationFlag{Name: "timeout", Value: 8 * time.Second, Usage: "overall readiness deadline (1s..30s)"}},
 			Action: func(c *cli.Context) error {
 				if !c.IsSet("relay") {
@@ -103,10 +101,10 @@ func newApp() *cli.App {
 				}
 				ctx, cancel := context.WithTimeout(c.Context, c.Duration("timeout"))
 				defer cancel()
-				if err := tcp.CheckMultiReadiness(ctx, c.String("relay"), determinePass(c), parseRelayPorts(c.String("ports"))); err != nil {
+				if err := tcp.CheckGroupReadiness(ctx, c.String("relay"), determinePass(c), parseRelayPorts(c.String("ports"))); err != nil {
 					return err
 				}
-				fmt.Fprintln(os.Stdout, "relay ready: croc protocol, multi capability and password verified")
+				fmt.Fprintln(os.Stdout, "relay ready: croc protocol, group room support and password verified")
 				return nil
 			},
 		},
@@ -116,18 +114,9 @@ func newApp() *cli.App {
 			Description: "send file(s), or folder",
 			ArgsUsage:   "[filename(s) or folder]",
 			Flags: append([]cli.Flag{
-				&cli.BoolFlag{Name: "multi", Usage: "share files with 1..20 receivers using an upgraded self-hosted relay"},
-				&cli.BoolFlag{Name: "mesh", Usage: "experimental authenticated manifest/chunk foundation; implies multi + multi-resume; no receiver-to-receiver sharing"},
-				&cli.BoolFlag{Name: "multi-resume", Usage: "enable authenticated per-receiver recovery and encrypted checkpoints (requires --multi)"},
-				&cli.IntFlag{Name: "max-receivers", Aliases: []string{"max-concurrent-receivers"}, Value: 5, Usage: "maximum concurrent multi receivers (1..20; 1 or >5 needs phase04 relay)"},
-				&cli.StringFlag{Name: "max-upload-rate", Value: "0", Usage: "global multi payload budget: integer B/s, MB/s (decimal), MiB/s (binary); 0 unlimited"},
-				&cli.IntFlag{Name: "receiver-inflight", Value: 2, Usage: "maximum granted multi chunks per receiver (1..8, 32 KiB each)"},
-				&cli.IntFlag{Name: "multi-until", Usage: "stop after this many verified multi completions (1..20); zero waits for Ctrl+C or duration"},
-				&cli.DurationFlag{Name: "multi-duration", Value: tcp.MultiTTL, Usage: "maximum multi session duration (up to 30m)"},
 				&cli.BoolFlag{Name: "zip", Usage: "zip folder before sending"},
 				&cli.StringFlag{Name: "code", Aliases: []string{"c"}, Usage: "codephrase used to connect to relay (at least 6 characters)"},
 				&cli.StringFlag{Name: "transport", Value: string(croc.TransportAuto), Usage: "sender file data transport (auto, derp, relay)"},
-				&cli.StringFlag{Name: "tailcat-region", Usage: "self-hosted TLS DERP region JSON for multi --transport auto/derp (requires --multi-resume)"},
 				&cli.StringFlag{Name: "hash", Value: "xxhash", Usage: "hash algorithm (xxhash, imohash, md5, highway)"},
 				&cli.StringFlag{Name: "text", Aliases: []string{"t"}, Usage: "send some text"},
 				&cli.BoolFlag{Name: "no-local", Usage: "disable local relay when sending"},
@@ -229,7 +218,6 @@ func newApp() *cli.App {
 		},
 	}
 	app.Flags = []cli.Flag{
-		&cli.BoolFlag{Name: "client-relay", Value: true, Hidden: true, Usage: "client-owned multi coordination over stock relay rooms"},
 		&cli.BoolFlag{Name: "internal-dns", Usage: "use a built-in DNS stub resolver rather than the host operating system"},
 		&cli.BoolFlag{Name: "classic", Usage: "toggle between the classic mode (insecure due to local attack vector) and new mode (secure)"},
 		&cli.BoolFlag{Name: "remember", Usage: "save these settings to reuse next time"},
@@ -651,72 +639,6 @@ func send(c *cli.Context) (err error) {
 		return err
 	}
 	stored := c.Bool("store") || (c.Command != nil && c.Command.Name == "store")
-	if c.Bool("mesh") {
-		if (c.IsSet("multi") && !c.Bool("multi")) || (c.IsSet("multi-resume") && !c.Bool("multi-resume")) {
-			return errors.New("--mesh requires multi and multi-resume; cannot explicitly disable them")
-		}
-		if err := c.Set("multi", "true"); err != nil {
-			return err
-		}
-		if err := c.Set("multi-resume", "true"); err != nil {
-			return err
-		}
-	}
-	if c.Bool("multi-resume") && !c.Bool("multi") {
-		return errors.New("--multi-resume requires --multi")
-	}
-	if c.Bool("multi") && (stored || (!c.Bool("client-relay") && !c.IsSet("relay")) || c.Bool("local")) {
-		return errors.New("--multi cannot be combined with --store or --local; legacy coordination requires explicit --relay")
-	}
-	if c.IsSet("max-receivers") && !c.Bool("multi") {
-		return errors.New("--max-receivers requires --multi")
-	}
-	if (c.IsSet("max-upload-rate") || c.IsSet("receiver-inflight")) && !c.Bool("multi") {
-		return errors.New("--max-upload-rate and --receiver-inflight require --multi")
-	}
-	maxUploadRate, err := croc.ParseMultiUploadRate(c.String("max-upload-rate"))
-	if err != nil {
-		return err
-	}
-	if c.Bool("multi") && (c.Int("receiver-inflight") < 1 || c.Int("receiver-inflight") > 8) {
-		return errors.New("--receiver-inflight must be 1..8")
-	}
-	if (c.IsSet("multi-until") || c.IsSet("multi-duration")) && !c.Bool("multi") {
-		return errors.New("--multi-until and --multi-duration require --multi")
-	}
-	if c.Bool("multi") && (c.Int("multi-until") < 0 || c.Int("multi-until") > 20 || c.Duration("multi-duration") <= 0 || c.Duration("multi-duration") > tcp.MultiTTL) {
-		return errors.New("multi-until must be 0..20 and multi-duration must be positive and at most 30m")
-	}
-	if c.Bool("multi") && (c.Int("max-receivers") < 1 || c.Int("max-receivers") > 20) {
-		return errors.New("--max-receivers must be between 1 and 20")
-	}
-	var multiTailcat *tailcattransport.Config
-	if c.IsSet("tailcat-region") && !c.Bool("multi") {
-		return errors.New("--tailcat-region requires --multi")
-	}
-	if c.Bool("multi") {
-		if !c.IsSet("transport") {
-			transport = croc.TransportRelay
-		}
-		if transport != croc.TransportRelay {
-			if !c.Bool("multi-resume") {
-				return errors.New("multi --transport auto/derp requires --multi-resume")
-			}
-			if !c.IsSet("tailcat-region") {
-				return errors.New("multi hybrid requires explicit --tailcat-region for self-hosted DERP")
-			}
-			if !tailcattransport.Available() {
-				return errors.New("multi hybrid requires a Tailcat-enabled build; use --transport relay")
-			}
-			region, err := tailcattransport.LoadRegionFile(c.String("tailcat-region"))
-			if err != nil {
-				return err
-			}
-			multiTailcat = &tailcattransport.Config{StreamCount: 8, BootstrapRegion: region}
-		} else if c.IsSet("tailcat-region") {
-			return errors.New("--tailcat-region requires multi --transport auto or derp")
-		}
-	}
 	if stored && transport != croc.TransportAuto {
 		return errors.New("--transport must be auto for stored transfers")
 	}
@@ -755,7 +677,6 @@ func send(c *cli.Context) (err error) {
 	crocOptions := croc.Options{
 		SharedSecret:      c.String("code"),
 		IsSender:          true,
-		ClientRelay:       c.Bool("client-relay"),
 		Debug:             c.Bool("debug"),
 		NoPrompt:          c.Bool("yes"),
 		RelayAddress:      c.String("relay"),
@@ -814,11 +735,6 @@ func send(c *cli.Context) (err error) {
 	}
 	writeTailcatRelayFallbackWarning(os.Stderr, crocOptions.Quiet, downgradedTransport)
 	publicRelayMode := usesPublicRelay(c, crocOptions)
-	if c.Bool("multi") && c.Bool("client-relay") {
-		// The parent invitation pins every derived room to one stock relay.
-		publicRelayMode = false
-	}
-
 	var fnames []string
 	stdinIsPipe := false
 	if !c.Bool("ignore-stdin") && os.Stdin != nil {
@@ -860,6 +776,9 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
+	if codephrase.IsRetiredMultiCode(crocOptions.SharedSecret) {
+		return codephrase.ErrRetiredMultiCode
+	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
 		return errors.New("auto invitation requires auto-transfer; not file send")
 	}
@@ -868,12 +787,6 @@ func send(c *cli.Context) (err error) {
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
 		return errors.New("mesh control invitation requires mesh-control; not file send")
-	}
-	if c.Bool("multi") && crocOptions.SharedSecret == "" {
-		crocOptions.SharedSecret, err = croc.GenerateMultiCode()
-		if err != nil {
-			return err
-		}
 	}
 	if shouldExitForUnixSendCode(runtime.GOOS, c.IsSet("code"), classicInsecureMode, envSecret) {
 		fmt.Printf(`On UNIX systems, to send with a custom code phrase,
@@ -915,13 +828,6 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 		if err = assignPublicRelayForCode(&crocOptions); err != nil {
 			return fmt.Errorf("could not select public relay: %w", err)
 		}
-	}
-	if c.Bool("multi") && c.Bool("client-relay") {
-		if err = resolveClientRelay(c, crocOptions.SharedSecret); err != nil {
-			return err
-		}
-		crocOptions.RelayAddress, crocOptions.RelayAddress6 = c.String("relay"), ""
-		crocOptions.PublicRelay = false
 	}
 	minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, err := croc.GetFilesInfoWithExactExclusionsContext(c.Context, fnames, crocOptions.ZipFolder, crocOptions.GitIgnore, crocOptions.Exclude, crocOptions.ExcludeFile)
 	if err != nil {
@@ -973,35 +879,6 @@ Or you can go back to the classic croc behavior by enabling classic mode:
 		emptyFoldersToTransfer = emptyFoldersToTransferInclude
 	}
 
-	if c.Bool("multi") {
-		progressOutput, _ := termui.Output(os.Stderr)
-		renderer := &termui.MultiRenderer{Writer: progressOutput, TTY: term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"}
-		config := croc.MultiConfig{Transport: transport, Tailcat: multiTailcat, MaxUploadRate: maxUploadRate, ReceiverInflight: c.Int("receiver-inflight"), Resume: c.Bool("multi-resume"), MaxReceivers: c.Int("max-receivers"), CompletionTarget: c.Int("multi-until"), Duration: c.Duration("multi-duration"), OnMetrics: func(m croc.MultiMetrics) {
-			if renderer.TTY {
-				renderer.Summary(fmt.Sprintf("active=%d q=%d flight=%d %.1fMiB/s heap=%.0fMiB go=%d retry=%d fail=%d", m.ActiveReceivers, m.QueueChunks, m.InflightChunks, m.PayloadBytesPerSecond/(1<<20), float64(m.HeapBytes)/(1<<20), m.Goroutines, m.Reconnects, m.FailedAttempts), m.PayloadBytes)
-				return
-			}
-			renderer.Summary(fmt.Sprintf("multi_metrics active=%d authenticating=%d payload_bytes=%d data_frame_bytes=%d payload_Bps=%.0f reconnects=%d failed=%d queue_chunks=%d queued_bytes=%d inflight_chunks=%d inflight_bytes=%d heap_bytes=%d runtime_bytes=%d goroutines=%d",
-				m.ActiveReceivers, m.AuthenticatingReceivers, m.PayloadBytes, m.DataFrameBytes, m.PayloadBytesPerSecond, m.Reconnects, m.FailedAttempts, m.QueueChunks, m.QueuedBytes, m.InflightChunks, m.InflightBytes, m.HeapBytes, m.RuntimeBytes, m.Goroutines), m.PayloadBytes)
-		}, OnEvent: func(event croc.MultiEvent) {
-			v := event.Receiver
-			if renderer.TTY {
-				if width, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
-					renderer.Width = width
-				}
-			}
-			if event.Kind == "ReceiverExpired" {
-				renderer.Remove(v.ReceiverID, event.TotalUploadBytes)
-				return
-			}
-			renderer.Update(termui.MultiRow{Transport: v.Transport, ID: v.ReceiverID, State: string(v.State), Reason: v.Reason, Sent: v.SentBytes, Recovered: v.RecoveredBytes, Attempt: v.Attempt, Verified: v.VerifiedBytes, Total: v.TotalBytes, Speed: v.BytesPerSecond}, event.TotalUploadBytes)
-		}}
-		config.Mesh = c.Bool("mesh")
-		config.ClientRelay = c.Bool("client-relay")
-		return croc.SendMultiSession(c.Context, crocOptions, config, minimalFileInfos, emptyFoldersToTransfer, totalNumberFolders, func(code string) {
-			fmt.Fprintf(os.Stderr, "Multi session ready (up to %d concurrent receivers; duration %s; completion target %d).\nReceive with: croc --relay %s %s\n", c.Int("max-receivers"), config.Duration, config.CompletionTarget, crocOptions.RelayAddress, code)
-		})
-	}
 	cr, err := croc.NewCtx(c.Context, crocOptions)
 	if err != nil {
 		return
@@ -1146,7 +1023,6 @@ func receive(c *cli.Context) (err error) {
 	crocOptions := croc.Options{
 		SharedSecret:      c.String("code"),
 		IsSender:          false,
-		ClientRelay:       c.Bool("client-relay"),
 		Debug:             c.Bool("debug"),
 		NoPrompt:          c.Bool("yes"),
 		RelayAddress:      c.String("relay"),
@@ -1273,6 +1149,9 @@ Run croc with no argument and paste the link at the prompt, or use:
 	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
 		return receiveStored(c, crocOptions.SharedSecret)
 	}
+	if codephrase.IsRetiredMultiCode(crocOptions.SharedSecret) {
+		return codephrase.ErrRetiredMultiCode
+	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
 		return errors.New("auto invitation requires auto-transfer; not file receive")
 	}
@@ -1281,23 +1160,6 @@ Run croc with no argument and paste the link at the prompt, or use:
 	}
 	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
 		return errors.New("mesh chunk invitation requires mesh-transfer; not file receive")
-	}
-	if croc.IsMultiCode(crocOptions.SharedSecret) {
-		if c.Bool("client-relay") {
-			if err = resolveClientRelay(c, crocOptions.SharedSecret); err != nil {
-				return err
-			}
-			crocOptions.RelayAddress, crocOptions.RelayAddress6 = c.String("relay"), ""
-			crocOptions.PublicRelay = false
-		} else if !c.IsSet("relay") {
-			return errors.New("multi-v1 requires an explicit self-hosted --relay")
-		}
-		if c.String("out") != "" {
-			if err := os.Chdir(c.String("out")); err != nil {
-				return err
-			}
-		}
-		return croc.ReceiveMulti(c.Context, crocOptions)
 	}
 	if publicRelayMode {
 		if err = assignPublicRelayForCode(&crocOptions); err != nil {

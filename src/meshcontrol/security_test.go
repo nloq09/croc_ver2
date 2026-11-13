@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"net"
 	"strings"
 	"testing"
@@ -15,23 +16,36 @@ import (
 	"github.com/schollz/croc/v11/src/tcp"
 )
 
+func openGroupAdmission(t *testing.T, ctx context.Context, o Options) (*tcp.Group, *comm.Comm, []byte, string) {
+	t.Helper()
+	parent, _ := parentID(o.Invitation)
+	group, e := tcp.JoinGroup(ctx, o.Relay, o.Password, parent)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(group.Close)
+	var token [32]byte
+	if _, e := rand.Read(token[:]); e != nil {
+		t.Fatal(e)
+	}
+	c, e := group.Dial(ctx, tcp.GroupOwner, tcp.GroupMesh, token)
+	if e != nil {
+		t.Fatal(e)
+	}
+	secret, binding := admissionMaterial(o.Invitation, parent, hex.EncodeToString(token[:]))
+	return group, c, secret, binding
+}
+
 func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 	a, o, ctx, _ := coordinatorFixture(t)
-	parent, _ := parentID(o.Invitation)
-	nonce, e := tcp.JoinMulti(ctx, o.Relay, o.Password, parent)
-	if e != nil {
-		t.Fatal(e)
-	}
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(ctx, o.Relay, o.Password, admissionRoom(nonce), time.Second)
-	if e != nil {
-		t.Fatal(e)
-	}
-	secret, binding := admissionMaterial(o.Invitation, parent, nonce)
+	group, c, secret, binding := openGroupAdmission(t, ctx, o)
 	secret[0] ^= 1
 	if s, e := Handshake(ctx, c, secret, 0, pakekey.PurposeMeshAdmission, binding, time.Second); e == nil {
 		s.Close()
 		t.Fatal("wrong allocation secret authenticated")
 	}
+	group.Close()
+	clear(secret)
 	if len(a.Members()) != 0 {
 		t.Fatal("unauthenticated peer discovered/admitted")
 	}
@@ -41,8 +55,11 @@ func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 		n.Close()
 		t.Fatal("wrong invitation")
 	}
-	good := joinFixture(t, ctx, o, false)
+	good := joinFixture(t, ctx, o, true)
 	attacker := joinFixture(t, ctx, o, false)
+	if !good.Identity().Seed || attacker.Identity().Seed {
+		t.Fatal("seed consent changed")
+	}
 	if e := attacker.session.Send(Control{Kind: "PING", Version: Version, Swarm: a.swarm, PeerID: good.Identity().ID, Expires: attacker.Identity().Expires}); e != nil {
 		t.Fatal(e)
 	}
@@ -55,11 +72,11 @@ func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 	// Same invitation reused by a later coordinator still gets a distinct swarm;
 	// a ticket cannot move between them even when its signature/key is supplied.
 	foreign := trustedFixture(t).Snapshot().Swarm
-	if _, e = a.Peers(ctx, foreign); e == nil {
+	if _, e := a.Peers(ctx, foreign); e == nil {
 		t.Fatal("cross swarm discovery")
 	}
 	malicious := joinFixture(t, ctx, o, false)
-	if e = malicious.send(Control{Kind: "PEER_OFFER", Offer: &Offer{}}); e != nil {
+	if e := malicious.send(Control{Kind: "PEER_OFFER", Offer: &Offer{}}); e != nil {
 		t.Fatal(e)
 	}
 	select {
@@ -68,7 +85,7 @@ func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 		t.Fatal("peer invented authority offer")
 	}
 	eventually(t, "forged offer isolated", func() bool { return len(a.Members()) == 1 && good.ctx.Err() == nil })
-	if e = a.RevokePeer(good.Identity().ID); e != nil {
+	if e := a.RevokePeer(good.Identity().ID); e != nil {
 		t.Fatal(e)
 	}
 	select {
@@ -87,17 +104,9 @@ func TestLeaseExpiryBlockedAdmissionAndOfferRenewal(t *testing.T) {
 		t.Fatal(e)
 	}
 	t.Cleanup(a.Close)
-	parent, _ := parentID(code)
-	nonce, e := tcp.JoinMulti(ctx, addr, o.Password, parent)
-	if e != nil {
-		t.Fatal(e)
-	}
-	c, _, _, _, e := tcp.ConnectToTCPServerControlContext(ctx, addr, o.Password, admissionRoom(nonce), time.Second)
-	if e != nil {
-		t.Fatal(e)
-	}
-	secret, binding := admissionMaterial(code, parent, nonce)
+	group, c, secret, binding := openGroupAdmission(t, ctx, o)
 	idle, e := Handshake(ctx, c, secret, 0, pakekey.PurposeMeshAdmission, binding, time.Second)
+	clear(secret)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -111,6 +120,7 @@ func TestLeaseExpiryBlockedAdmissionAndOfferRenewal(t *testing.T) {
 	if len(a.Members()) != 0 {
 		t.Fatal("blocked HELLO admitted")
 	}
+	group.Close()
 	first := joinFixture(t, ctx, o, false)
 	second := joinFixture(t, ctx, o, false)
 	eventually(t, "pair heartbeat", func() bool {

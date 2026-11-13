@@ -25,166 +25,19 @@
 
 For more information about `croc`, see [my blog post](https://schollz.com/tinker/croc6/) or read a [recent interview I did](https://console.substack.com/p/console-91).
 
-## Multi-receiver sessions (stock relay)
+## Multi-receiver group room
 
-Share the same files with 1–20 receivers using this fork on the sender and receivers.
-Coordination runs in the clients using ordinary stock croc relay rooms, including
-public relays. Each receiver has an independent one-to-one transfer and PAKE key.
-The default `send` and receive commands retain their existing behavior.
+The sender and each receiver use one TCP connection to the same room on an
+upgraded croc relay. Use `mesh-transfer` to allow new receivers while the
+sender is online, or `auto-transfer` to start with a fixed receiver cohort and
+choose sender-only or peer-assisted delivery.
 
-```sh
-# Sender: prints one m1-... invitation after creating the parent session.
-croc send --multi --max-receivers 5 file.zip folder/
+The retired `send --multi` and `send --mesh` flags and `m1-` invitations belong
+to the earlier multi-room implementation. For a new group session, use the
+commands below. For a regular one-to-one transfer, use `croc send`.
 
-# Or finish after three receivers have verified their downloads:
-croc send --multi --max-receivers 3 --multi-until 3 file.zip
-
-# Run on each receiver, and paste the SAME invitation when prompted.
-croc
-```
-
-Use the same `--pass` on relay, sender, and receivers if changing the default
-relay password. `--max-receivers` (alias `--max-concurrent-receivers`) defaults to
-5 and accepts 1–20 **concurrent**
-receivers. Failed, cancelled and completed transfers return their slots, so new
-receivers can join while others are transferring. The sender stays available
-until Ctrl+C or `--multi-duration` (default/max 30m), even after a receiver
-finishes. `--multi-until N` stops after N verified completions (1–20). A duration
-timeout exits with an error; Ctrl+C shuts down cleanly. Pending authentication
-times out after 20s and each child transfer after 10m. Per-parent admission is
-bounded to 100 allocations. The stock relay's independent per-IP and per-room
-admission limits still apply, particularly for clients sharing one public IP.
-
-Sender progress shows a short random receiver ID, state, percentage, logical
-payload bytes sent, SHA-256 verified bytes, recent payload upload speed and
-total upload. Verified bytes stay zero until the receiver hashes all files and
-sends an authenticated final receipt. TTY output updates separate receiver
-rows; redirected output uses plain lines, coalesced every 250ms. No receiver IP,
-machine ID, room nonce or transfer key appears in the default progress output.
-
-An explicit `--relay` overrides the invitation-selected public relay. Legacy local
-relay discovery, text, QR codes, `--ask`, symlinks, debug and quiet mode are unsupported.
-Current clients send ordinary two-party relay handshakes; older multi clients must
-upgrade to use this coordination protocol. Multi mode cannot be
-combined with `--store`; stored transfers retain their separate lifecycle.
-
-See [current stock-relay commands, protocol and validation](docs/mesh/stock-relay.md).
-The historical extended-relay backend remains opt-in. See the
-[phase 02 report](docs/multi-receiver-phase2.md) for state transitions, protocol
-negotiation, cleanup and reproducible E2E commands. The
-[phase 01 report](docs/multi-receiver-phase01.md) records the original MVP.
-
-### Independent resume and receiver restart (phase 03)
-
-Enable recovery on the sender using updated sender and receiver clients.
-Stock relays support the default client-owned coordination path:
-
-```sh
-croc --relay YOUR_RELAY:9009 send --multi --multi-resume --max-receivers 3 --multi-until 3 large-file.zip
-
-# Each receiver uses its own existing output directory and pastes the same invitation.
-croc --relay YOUR_RELAY:9009 --out receive-C
-```
-
-Temporary connection loss retries automatically. After killing/restarting a
-receiver, run the same receive command with the **same invitation and output
-directory**. The sender stays running; the other receivers continue normally.
-An encrypted `.croc-resume/` checkpoint restores the receiver's identity. Token
-and key material never appear in process arguments. Previously accepted metadata
-does not prompt again for that unchanged transfer.
-
-Recovery requires both the invitation and that receiver's checkpoint. Treat the
-checkpoint directory as private; do not share it. Each attempt uses a fresh child
-room and PAKE key. Existing disk blocks are rehashed against the authenticated
-source manifest before being skipped; no filename, size or zero-byte heuristic is
-treated as proof. The final whole-file SHA-256 check remains mandatory.
-
-The recovery window is two minutes after disconnect, bounded by the parent TTL,
-with five leases per receiver identity including its first transfer. Existing
-parent admission limits also count reconnects. Corrupt
-or missing checkpoints safely start a new identity and revalidate disk bytes;
-valid but wrong, expired or completed tokens are rejected. Sender restart recovery
-is not supported. `.croc-resume` and short-name aliases are reserved in multi mode.
-
-Progress adds `attempt` and `recovered` bytes; total upload still includes all
-attempts. See [the resume report and runnable E2E](docs/multi-receiver-resume.md).
-
-### Shared bandwidth and 20-receiver benchmarks (phase 04)
-
-```sh
-croc --relay YOUR_RELAY:9009 send --multi --max-concurrent-receivers 20 --max-upload-rate 8MiB/s --receiver-inflight 2 --multi-until 20 file.zip
-```
-
-`--max-upload-rate` is a single native payload budget shared by the parent:
-`8MiB/s` means 8 × 1024² bytes/s total; `8MB/s` means 8,000,000 bytes/s; `0`
-means unlimited. Round-robin grants and bounded in-flight chunks keep a stalled
-peer from blocking the others. `--throttleUpload 2m` remains an optional 2 MiB/s
-per-receiver cap in multi mode. Rates apply before compression/encryption, and
-the common burst is 64 KiB. Ordinary transfers retain their existing behavior.
-
-The new sender prints aggregate queue/in-flight, throughput, recovery, failure,
-heap and goroutine metrics alongside receiver progress. A controlled loopback/NAT
-20-client setup needs relay admission limits sized for all endpoints; its default
-30 joins/source/minute may be exhausted. The benchmark harness configures its
-private relay explicitly and verifies SHA-256 on every destination. See the
-[phase 04 report, results and runnable commands](docs/multi-receiver-benchmark.md)
-and [raw benchmark CSV/JSON](docs/benchmarks/).
-
-### Independent direct paths and relay fallback (phase 05)
-
-Multi-receiver is a **feature of this fork**, not an upstream croc guarantee.
-Multi continues to default to croc relay. Opt into native Tailcat direct/DERP
-negotiation separately for each receiver using an explicitly configured TLS DERP
-bootstrap owned by your deployment:
-
-```sh
-croc --relay YOUR_RELAY:9009 send --multi --multi-resume --transport auto --tailcat-region region.json --max-receivers 5 --multi-until 5 --max-upload-rate 8MiB/s file.zip
-
-# Receivers paste the same invitation, each in its own output directory:
-croc --relay YOUR_RELAY:9009 --out received
-
-# Check every declared relay port, multi capability and the configured password:
-croc --relay YOUR_RELAY:9009 relay-check --ports 9009,9010
-```
-
-Phase05 sender and receivers negotiate `multi-hybrid-v1`; use phase04-or-newer
-relay. The existing PAKE-bound Tailcat implementation supplies direct UDP paths
-and TLS DERP fallback. If that setup is unavailable, `auto` selects the normal
-encrypted croc relay. If an active Tailcat data connection breaks, recovery
-rehashes disk blocks and authenticates a fresh child over croc relay, without
-restarting the other receivers. Progress adds `transport=croc-relay`,
-`tailcat-direct`, `tailcat-derp` or `tailcat-connecting`.
-
-`--transport derp` retains the native CLI meaning: require Tailcat, including
-its direct path when available; it forbids croc-relay fallback. Hybrid requires
-`--multi-resume` and `--tailcat-region`; it never fetches a public DERP map.
-The control relay must remain available even for direct transfers. Parent state
-does not survive sender or relay restart; start a new session after either.
-
-See the [phase05 implementation, tests and benchmark report](docs/multi-receiver-production.md),
-[self-host operations and region JSON](docs/self-hosted-relay.md),
-[threat model](docs/multi-receiver-threat-model.md), and
-[fork release/rollback checklist](docs/multi-release-checklist.md).
-
-### Experimental mesh foundation (phase 01)
-
-```sh
-croc --relay YOUR_RELAY:9009 send --mesh --max-receivers 2 --multi-until 2 dataset.bin
-croc --relay YOUR_RELAY:9009 --out received
-```
-
-`--mesh` is a fork-only experimental manifest/chunk foundation. It implies
-`--multi --multi-resume`, signs one immutable swarm manifest, authenticates it
-over each sender/receiver PAKE control channel and verifies every 32KiB chunk
-with SHA-256 **before writing it**. Whole-file SHA-256 and recovered disk chunks
-are rechecked before completion. New endpoints are required; an old peer gets a
-`mesh-v1` upgrade error. Ordinary single/multi behavior remains unchanged.
-
-This phase has **no discovery, receiver-to-receiver transfer or seeding**. Limits
-are 1024 file/directory entries, 65536 chunks (at most2GiB), and8MiB envelope;
-regular files, zero-byte files and short final chunks are supported. See the
-[architecture/threat model](docs/mesh/architecture.md) and
-[phase report, API and reproducible tests](docs/mesh/phase-01.md).
+See the [Vietnamese technical documentation](docs/vi/README.md) for transfer
+flows, source references, and the historical change inventory.
 
 ### Experimental mesh control plane (phase 02)
 
@@ -197,10 +50,9 @@ croc --relay YOUR_RELAY:9009 mesh-control --expect-peers 2 --duration 20s
 This separate relay-only command implements sender-authorized discovery,
 short-lived signed admission and independent PAKE-confirmed peer links carrying
 authenticated heartbeat/metadata. It sends no file content. Optional `--seed`
-records consent; `--stop-seed-after 5s` revokes it while keeping membership.
-Actual chunk-serving permission additionally requires phase01 verified chunks
-from the exact manifest; no receiver-to-receiver file serving exists yet.
-It does not change `send --mesh` or accept `m1-` invitations. See the
+records consent, and `--stop-seed-after 5s` revokes it while keeping membership.
+Use `mesh-transfer` for sharing verified file chunks between receivers.
+Use its `m2-` invitation with `mesh-control`. See the
 [working CLI, APIs and test report](docs/mesh/phase-02.md) and
 [control protocol, security and bounds](docs/mesh/control-plane.md).
 
@@ -218,7 +70,7 @@ croc --relay YOUR_RELAY:9009 mesh-transfer --out received-C --duration 40s
 It verifies every chunk before temporary-file writes, rehashes seed reads and
 publishes only after full SHA256 verification, without replacing an existing file.
 The MVP supports one regular file up to32MiB; seed consent is off by default.
-It is separate from `send --mesh` and `mesh-control`, with explicit `m3-`/
+It uses a different command from `mesh-control`, with explicit `m3-`/
 `mesh-chunks-v1` negotiation. See [working commands, measured A/B/C and baseline](docs/mesh/phase-03.md)
 and [protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
 
@@ -239,10 +91,10 @@ membership. Revocation cannot erase bytes already downloaded or instantly reach
 offline nodes; surviving tickets remain valid only until their expiry.
 
 Mesh supports1–10 receivers (`--max-peers` on all endpoints). Seed stays opt-in,
-with a default shared1MiB/s payload ceiling. `--max-upload-rate`,
-`--per-link-upload-rate` and the existing global `--throttleUpload` use the native
-multi upload scheduler. Native multi resume retains its separate1MiB block
-schema; mesh uses32KiB chunk IDs. See [commands, limits and real fault tests](docs/mesh/phase-04.md).
+with a default shared 1 MiB/s payload ceiling. `--max-upload-rate`,
+`--per-link-upload-rate` and the existing global `--throttleUpload` apply to
+the group upload scheduler. Mesh resume uses 32 KiB chunk IDs.
+See [commands, limits and real fault tests](docs/mesh/phase-04.md).
 
 ### Experimental mesh scaling (phase 05)
 
@@ -252,8 +104,7 @@ Use `--mesh-max-peers 20` on all endpoints. Legacy m3 keeps its original limits.
 Seeding stays opt-in with a default shared1MiB/s payload ceiling;
 `--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
 status. Control and peer traffic share one group room on an upgraded relay;
-`--mesh-relay-only=false` fails explicitly. Native Tailcat direct/DERP remains
-available in ordinary transfers and is measured separately in the benchmarks.
+`--mesh-relay-only=false` fails explicitly. Tailcat direct/DERP is available for ordinary one-to-one transfers.
 
 See the [operations, threat model and CLI](docs/mesh/README.md),
 [measured benchmark methodology/results](docs/mesh/benchmark.md),

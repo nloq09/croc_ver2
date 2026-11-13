@@ -1,5 +1,7 @@
 # Phase 04: shared upload budget, bounded scheduling and measured benchmarks
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Base: `3137cb997d17b6290b4b9523a17f7922417ddd6c` (phase 03 on `origin/main`).
 Implementation branch: `feat/global-scheduler-limits`. Module remains
 `github.com/schollz/croc/v11`, Go 1.27.3. No dependency, release tag or version change.

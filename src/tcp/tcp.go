@@ -47,7 +47,6 @@ type server struct {
 	joinLimitWindow               time.Duration
 	admissionLimits               *admissionLimiter
 	fastAdmission                 *RelayCapabilitySet
-	multi                         multiRegistry
 	groups                        groupRegistry
 	maxConnections                int
 	connectionsMu                 sync.Mutex
@@ -86,6 +85,7 @@ type handshakeResult struct {
 }
 
 const pingRoom = "pinglkasjdlfjsaldjf"
+const retiredMultiPrefix = "@multi-v1/"
 
 // Handshake frames are small control messages. Bound each read before its
 // advertised body is allocated, independently of the larger transfer limit.
@@ -351,7 +351,7 @@ func (s *server) serve(listener net.Listener) error {
 				s.closeTrackedConnection(connection)
 				return
 			}
-			if strings.HasPrefix(room, multiPrefix) || strings.HasPrefix(room, groupPrefix) {
+			if strings.HasPrefix(room, groupPrefix) || strings.HasPrefix(room, retiredMultiPrefix) {
 				s.closeTrackedConnection(connection)
 				return
 			}
@@ -466,21 +466,6 @@ func (s *server) clientHandshake(c *comm.Comm, deadline, firstMessageDeadline ti
 		result.room = pingRoom
 		log.Debug("sending back pong")
 		err = send([]byte("pong"))
-		return
-	}
-	if bytes.Equal(Abytes, []byte(multiProbe)) {
-		result.room = pingRoom
-		err = send([]byte(multiVersion))
-		return
-	}
-	if bytes.Equal(Abytes, []byte(multiLifecycleProbe)) {
-		result.room = pingRoom
-		err = send([]byte(multiLifecycleVersion))
-		return
-	}
-	if bytes.Equal(Abytes, []byte(multiScaledProbe)) {
-		result.room = pingRoom
-		err = send([]byte(multiScaledVersion))
 		return
 	}
 	if request, ok := decodeFastAdmissionRequest(Abytes); ok {
@@ -643,8 +628,8 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 		}
 		return room, ErrAdmissionLimited
 	}
-	if strings.HasPrefix(room, multiPrefix) {
-		return room, s.serveMulti(c, room, sendAdmission)
+	if strings.HasPrefix(room, retiredMultiPrefix) {
+		return room, sendAdmission("legacy multi rooms are retired")
 	}
 	if strings.HasPrefix(room, groupPrefix) {
 		return room, s.serveGroup(c, room, sendAdmission)
@@ -1119,8 +1104,6 @@ func HandshakeTCPServerCapability(c *comm.Comm, password, room string) (banner s
 			default:
 				err = ErrGroupProtocol
 			}
-		} else if strings.HasPrefix(room, multiPrefix) && (string(data) == "multi session full: max-receivers reached" || string(data) == "multi session attempt budget exhausted" || string(data) == "multi session closed or unknown; check invitation" || string(data) == "multi sender disconnected" || string(data) == "multi session unavailable") {
-			err = errors.New(string(data))
 		} else {
 			err = fmt.Errorf("relay admission rejected")
 		}

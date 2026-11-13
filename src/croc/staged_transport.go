@@ -42,9 +42,6 @@ func (c *Client) stagedRelayDelay() time.Duration {
 	if c.stagedRelayDelayOverride > 0 {
 		return c.stagedRelayDelayOverride
 	}
-	if c.Options.multiHybrid {
-		return c.multiRelayDelay()
-	}
 	return stagedRelayDelay
 }
 
@@ -303,7 +300,6 @@ func (c *Client) commitStagedRelaySender(listener tailcatDataListener, cancel co
 	c.cancelTailcatPreparation()
 	cancel()
 	c.selectedDataTransport.Store(selectedTransportRelay)
-	c.Options.multiProgress.route("croc-relay")
 	attempt.finishTailcatSetup()
 	if err := c.finishDataTransportActivation(); err != nil {
 		return err
@@ -362,7 +358,6 @@ func (c *Client) commitStagedRelayReceiver(attempt *transferAttemptState) error 
 	attempt.closeTailcatPending()
 	attempt.cancelTailcatSetup()
 	c.selectedDataTransport.Store(selectedTransportRelay)
-	c.Options.multiProgress.route("croc-relay")
 	for i, connection := range c.connectionsSnapshot()[1:] {
 		if connection != nil {
 			c.startReceiveData(i, connection, attempt)

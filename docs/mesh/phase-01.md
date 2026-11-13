@@ -1,5 +1,7 @@
 # Mesh phase01 implementation and validation report
 
+> Historical documentation for the multi-room implementation. Use [current group commands](../mesh/README.md) for the current build.
+
 Base commit: `2db89ffadd836df92f88dc5e884fb8cc29723bc5` (`origin/main`, completed
 multi phases01–05). Implementation branch: `feat/mesh-foundation-manifest`.
 Module `github.com/schollz/croc/v11`, Go1.27.3. No dependency/version/tag change.

@@ -1,20 +1,11 @@
 package croc
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/binary"
 	"errors"
-	"net"
-	"os"
 	"runtime"
-	"sync"
 	"testing"
 	"time"
-
-	"github.com/schollz/croc/v11/src/comm"
-	"github.com/schollz/croc/v11/src/crypt"
 )
 
 func TestMultiUploadRateUnitsAndBounds(t *testing.T) {
@@ -290,98 +281,4 @@ func TestMultiSchedulerCancelWaitingRefundAndCleanup(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-}
-
-func TestMultiSchedulerNativeSlowPeerDoesNotBlockThreeFastPeers(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-	s := newUploadScheduler(ctx, 4, 2, 4<<20, 0)
-	defer func() { cancel(); <-s.done }()
-	data := bytes.Repeat([]byte("independent-scheduled-payload\n"), 40000)
-	filename := t.TempDir() + "/payload"
-	if err := os.WriteFile(filename, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	fastResults := make(chan error, 3)
-	var workers sync.WaitGroup
-	slowCtx, stopSlow := context.WithCancel(ctx)
-	for receiver := range 4 {
-		lane, err := s.add(5 * time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		attemptCtx := ctx
-		streams := 1
-		if receiver == 0 {
-			attemptCtx, streams = slowCtx, 8
-		}
-		attempt := &transferAttemptState{ctx: attemptCtx, errc: make(chan error, 1)}
-		f, err := os.Open(filename)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { f.Close() })
-		aead, err := crypt.NewAESGCM(bytes.Repeat([]byte{byte(receiver + 1)}, 32))
-		if err != nil {
-			t.Fatal(err)
-		}
-		client := &Client{Options: Options{multiUpload: lane}, stop: newStop(attemptCtx), mutex: new(sync.Mutex), dataAEAD: aead}
-		queue := newRequestedChunkQueue(nil, int64(len(data)), uploadQuantum, nil)
-		queue.progress = func(int64, int) {}
-		for stream := range streams {
-			left, right := net.Pipe()
-			t.Cleanup(func() { left.Close(); right.Close() })
-			context.AfterFunc(attemptCtx, func() { left.Close(); right.Close() })
-			if receiver > 0 {
-				go func() {
-					defer right.Close()
-					reader := comm.New(right)
-					got := make([]byte, len(data))
-					var received int
-					for {
-						frame, err := reader.Receive()
-						if err != nil {
-							if received == len(data) && sha256.Sum256(got) == sha256.Sum256(data) {
-								fastResults <- nil
-							} else {
-								fastResults <- errors.New("fast peer did not receive a verified payload")
-							}
-							return
-						}
-						plain, err := crypt.DecryptAEAD(frame, aead)
-						if err != nil || len(plain) < 8 {
-							fastResults <- errors.New("invalid native encrypted frame")
-							return
-						}
-						offset := int(binary.LittleEndian.Uint64(plain[:8]))
-						received += copy(got[offset:], plain[8:])
-					}
-				}()
-			}
-			workers.Go(func() {
-				defer left.Close()
-				client.sendData(stream, comm.New(left), f, queue, attempt)
-			})
-		}
-	}
-	for range 3 {
-		select {
-		case err := <-fastResults:
-			if err != nil {
-				t.Fatal(err)
-			}
-		case <-ctx.Done():
-			t.Fatal("fast peers stalled behind slow receiver")
-		}
-	}
-	stats := s.snapshot()
-	if stats.InflightChunks != 2 || stats.QueueChunks != 6 {
-		t.Fatalf("slow peer's bounded backlog: %+v", stats)
-	}
-	stopSlow()
-	workers.Wait()
-	if stats = s.snapshot(); stats.QueueChunks != 0 || stats.InflightChunks != 0 {
-		t.Fatalf("cancel under load leaked permits: %+v", stats)
-	}
-	t.Logf("three fast receivers SHA256 verified while slow peer held 2 permits + 6 queued chunks; cancellation drained all workers")
 }

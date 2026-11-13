@@ -1,7 +1,6 @@
 # Experimental mesh operations
 
-Mesh is opt-in. Native one-to-one, native multi and the original `send --mesh`
-manifest foundation keep their own modes. Mesh requires an upgraded relay and
+Mesh is opt-in. Mesh requires an upgraded relay and
 updated clients. The sender and each receiver keep one connection to a shared
 group room for coordination and chunks. Historical phase reports below describe
 earlier transports.
@@ -111,34 +110,14 @@ End the session/rotate the invitation to withdraw bearer access. See
 
 ## Transport and compatibility
 
-Native croc already has Tailcat direct/DERP, including per-receiver hybrid multi
-and authenticated recovery. Mesh peer links currently use the PAKE-confirmed
-relay control transport. `--mesh-relay-only` defaults to true; setting it false
-returns a clear unsupported-transport error. There is no claim of NAT traversal,
-automatic peer direct paths or production WAN readiness. The benchmark harness
-separately verifies actual native Tailcat direct routes instead of relabeling
-relay traffic as direct. Reusing that native file-Client transport for mesh pair
-streams would require a reviewed adapter; no plaintext shortcut was added.
+Group control and chunk traffic use one room over the upgraded croc relay.
+Each peer link authenticates independently over a logical stream on the
+member connection. `--mesh-relay-only` defaults to true. Ordinary one-to-one
+croc transfers can negotiate Tailcat direct/DERP separately.
 
-A future peer hybrid adapter can reuse actual native `tailcattransport.Prepare`,
-`ListenPrepared`, `ValidateOffer` and `Dial` APIs. It must negotiate a separate
-signed ticket capability, derive a new ticket/attempt-bound transport key from
-the confirmed pair PAKE, exchange the native offer on that authenticated channel,
-and pin the self-hosted TLS DERP region. A network setup timeout may select a
-fresh authenticated relay attempt only when the negotiated policy permits it;
-authentication/protocol failures must terminate rather than trigger downgrade.
-Native `isMultiRouteProtocolError` already separates those classes for file
-transfers. Switching paths must use fresh session keys/counters or retain a
-single continuous authenticated stream, never reset a nonce under an old key.
-Path telemetry can expose only route enums. This is a design boundary, not an
-implemented peer direct feature or a new exported API.
-
-m3 and ordinary native/m1 transfers retain their negotiation and formats.
-Older mesh-transfer clients reject m4 invitations and must upgrade. In native
-receive/send, new clients explicitly reserve m4 so it cannot enter legacy/public
-discovery. Directory transfer in mesh remains unsupported. For many small files,
-the benchmark uses the same deterministic ZIP_STORED adapter in every mode and
-checks every member; it does not claim native multi-file mesh support.
+Use current clients and a group-capable relay for `m2-`, `m3-`, `m4-` and
+`a1-` sessions. For a directory or several files, package them in an archive
+before using `mesh-transfer` or `auto-transfer`.
 
 ## Deployment, troubleshooting and release gate
 

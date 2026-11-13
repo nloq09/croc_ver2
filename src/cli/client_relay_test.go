@@ -2,9 +2,8 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,22 +12,17 @@ import (
 	"github.com/schollz/croc/v11/src/publicrelay"
 )
 
-func TestClientRelayManualMultiDoesNotRequireExplicitRelay(t *testing.T) {
-	t.Setenv("CROC_SECRET", "")
-	t.Setenv("CROC_RELAY", "")
-	t.Setenv("LOGGER", "")
-	missing := filepath.Join(t.TempDir(), "missing.bin")
-	for _, mode := range []string{"--multi", "--mesh"} {
-		err := newApp().RunContext(context.Background(), []string{"croc", "--no-update-check", "--ignore-stdin", "send", mode, missing})
-		// Reaching local file validation proves that default multi routing
-		// accepts a public relay; this fails before any network connection.
-		if !os.IsNotExist(err) {
-			t.Fatalf("%s: expected local missing file, got %v", mode, err)
+func TestRetiredMultiCodeRejectedBeforeNetwork(t *testing.T) {
+	for _, prefix := range []string{"m1-", "mc1-"} {
+		t.Setenv("CROC_SECRET", prefix+strings.Repeat("a", 64))
+		err := newApp().RunContext(context.Background(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
+		if !errors.Is(err, codephrase.ErrRetiredMultiCode) {
+			t.Fatalf("%s: expected retired invitation error, got %v", prefix, err)
 		}
 	}
 }
 
-func TestClientRelayPinnedAcrossInvitationAndChildRooms(t *testing.T) {
+func TestClientRelayPinnedAcrossInvitationAndStreams(t *testing.T) {
 	pool := publicrelay.Relays()
 	code := "a1-" + strings.Repeat("a", 64)
 	index, _ := codephrase.RelayIndex(code, len(pool))

@@ -1,5 +1,7 @@
 # Multi-receiver threat model (phase05)
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Scope: opt-in live multi sessions, their native Tailcat/croc transports and
 encrypted recovery. Store and browser transfers retain separate protocols.
 This is an implementation review with executable regressions, not a third-party

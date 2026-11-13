@@ -1,5 +1,7 @@
 # Phase 03: independent resume and reconnect
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Base: `b297db1485a21d3627c9bc93ba0f632e52c403dc`, phase 02 on
 `feat/session-lifecycle-progress` / `origin/main`. Implementation branch:
 `feat/independent-resume-reconnect`. Module remains `github.com/schollz/croc/v11`,

@@ -17,6 +17,8 @@ import (
 	"github.com/schollz/croc/v11/src/message"
 )
 
+const fixtureManifest message.Type = "mesh-manifest-fixture"
+
 type diskStore struct{ files map[FileID]*os.File }
 
 func (s diskStore) WriteChunk(ctx context.Context, id ChunkID, offset int64, data []byte) error {
@@ -65,7 +67,7 @@ func TestLoopbackAuthenticatedManifestChunkAssembly(t *testing.T) {
 		c := comm.New(conn)
 		wire, err := Encode(e)
 		if err == nil {
-			err = message.Send(c, channelKey[:], message.Message{Type: message.TypeMeshManifest, Bytes: wire})
+			err = message.Send(c, channelKey[:], message.Message{Type: fixtureManifest, Bytes: wire})
 		}
 		for _, f := range e.Manifest.Files {
 			for i := range f.ChunkCount {
@@ -105,7 +107,7 @@ func TestLoopbackAuthenticatedManifestChunkAssembly(t *testing.T) {
 		return message.DecodeWithLimit(channelKey[:], b, 12<<20)
 	}
 	first, err := read()
-	if err != nil || first.Type != message.TypeMeshManifest {
+	if err != nil || first.Type != fixtureManifest {
 		t.Fatal("authenticated header missing", err)
 	}
 	received, err := Decode(first.Bytes)

@@ -1,5 +1,7 @@
 # Phase05: independent hybrid transport and production hardening
 
+> Historical documentation for the multi-room implementation. Use [current group commands](mesh/README.md) for the current build.
+
 Base `a89697817a2753b0231dad92c60cbdbaf0fa2f1e` (phase04, `origin/main`).
 Implementation branch `feat/multi-transport-production`. Module remains
 `github.com/schollz/croc/v11`, Go 1.27.3; no dependency/version/release-tag change.

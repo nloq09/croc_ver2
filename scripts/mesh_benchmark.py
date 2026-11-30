@@ -1,4 +1,4 @@
-"""Measured private-relay mesh/native comparisons, with isolated real processes.
+"""Measure sender-only group transfers on a private relay with real processes.
 
 Payload, framed ciphertext and proxy TCP application bytes are separate metrics.
 No IP/TCP headers, retransmissions, synthetic counters or public infrastructure.
@@ -22,21 +22,6 @@ import tempfile
 import threading
 import time
 import zipfile
-
-def rate_bytes(value):
-    if value in ('', '0'):
-        return 0
-    match = re.fullmatch(r'([0-9]+)(GiB/s|MiB/s|KiB/s|GB/s|MB/s|kB/s|B/s|[gGmMkK])?', value)
-    units = {'GiB/s': 1 << 30, 'MiB/s': 1 << 20, 'KiB/s': 1 << 10,
-             'GB/s': 10**9, 'MB/s': 10**6, 'kB/s': 1000, 'B/s': 1, None: 1,
-             'g': 1 << 30, 'G': 1 << 30, 'm': 1 << 20, 'M': 1 << 20, 'k': 1024, 'K': 1024}
-    if not match:
-        raise ValueError('invalid rate units')
-    rate = int(match[1]) * units[match[2]]
-    if not 0 < rate <= 1 << 40:
-        raise ValueError('rate must be 0 or 1 B/s .. 1 TiB/s')
-    return rate
-
 
 def resources(process):
     if os.name == 'nt':
@@ -193,12 +178,9 @@ def fixture(root, size):
 
 
 def run_case(args, count, size, mode, profile, repetition):
-    code = 'm4-' + secrets.token_hex(32)
-    if mode == 'single':
-        code = '1234-' + secrets.token_hex(12)
+    code = 'g2-' + secrets.token_hex(32)
     password = os.getenv('CROC_PASS', '') if args.relay else secrets.token_hex(24)
-    processes, logs, meters, peak, cpu, finished = {}, [], {}, {}, {}, {}
-    killed = set()
+    processes, logs, meters, peak, cpu = {}, [], {}, {}, {}
     cache = {}
     with tempfile.TemporaryDirectory(prefix='croc-mesh-bench-', dir=args.temp_dir) as temporary:
         root = Path(temporary)
@@ -218,7 +200,6 @@ def run_case(args, count, size, mode, profile, repetition):
             return state['text']
 
         def sample():
-            now = time.monotonic()
             for name, child in processes.items():
                 stat = resources(child)
                 if stat:
@@ -226,14 +207,12 @@ def run_case(args, count, size, mode, profile, repetition):
                     for field in prior:
                         prior[field] = max(prior[field], stat[field])
                     cpu[name] = stat['cpu_seconds']
-                if child.poll() is not None:
-                    finished.setdefault(name, now)
 
         def wait(predicate, label):
             while not predicate():
                 sample()
                 for name, child in processes.items():
-                    if name not in killed and child.poll() not in (None, 0):
+                    if child.poll() not in (None, 0):
                         raise failure(name,label)
                 if time.monotonic() > deadline:
                     raise AssertionError(f'{mode}/{profile}/{count}: deadline during {label}')
@@ -251,7 +230,7 @@ def run_case(args, count, size, mode, profile, repetition):
             env = os.environ.copy()
             for key in [name for name in env if name.startswith('CROC_')] + ['LOGGER','UMAMI_URL','UMAMI_WEBSITE_ID','UMAMI_SRC','SITE_URL']:
                 env.pop(key, None)
-            env.update(CROC_SECRET=code, CROC_PASS=password, CROC_NO_UPDATE_CHECK='1',
+            env.update(CROC_SECRET=code, CROC_PASS=password,
                        CROC_CONFIG_DIR=str(root/(name+'-config')))
             if meter:
                 proxy = MeterProxy(target, .015 if profile == 'stream-delay' else 0)
@@ -295,53 +274,34 @@ def run_case(args, count, size, mode, profile, repetition):
             wait(ready, 'private relay')
             rate = '4MiB/s' if profile == 'constrained' else args.rate
             begin = time.monotonic()
-            if mode.startswith('mesh'):
-                common = ['--no-update-check', 'mesh-transfer', '--scalable', '--max-peers', str(count),
-                          '--duration', f'{min(int(args.timeout),1800)}s', '--request-timeout', '10s',
-                          '--max-upload-rate', rate, '--peer-grace', '2s']
-                sender = start('sender', [*common, '--listen', str(file)])
-                wait(lambda: 'Mesh transfer ready:' in log('sender'), 'sender readiness')
-            else:
-                common = ['--yes', '--ignore-stdin', '--disable-clipboard', '--no-compress', '--no-update-check']
-                sender = start('sender', [*common, '--throttleUpload', str(rate_bytes(rate)),
-                                          'send', '--no-local', '--transport', 'relay', str(file)])
+            common = ['mesh-transfer', '--scalable', '--max-peers', str(count),
+                      '--duration', f'{min(int(args.timeout),1800)}s', '--request-timeout', '10s']
+            start('sender', [*common, '--listen', str(file), '--max-upload-rate', rate])
+            wait(lambda: 'Mesh transfer ready:' in log('sender'), 'sender readiness')
 
             def completed(i):
                 name = f'r{i}'
-                return verified(name) if mode.startswith('mesh') else processes[name].poll() is not None
+                return processes[name].poll() == 0 and verified(name)
 
             started, completion = {}, {}
             for i in range(count):
                 name = f'r{i}'; destination = root/name; destination.mkdir()
-                if mode.startswith('mesh'):
-                    flags = ['--out', str(destination)]
-                    if profile == 'asymmetric' and i % 2 == 0:
-                        flags += ['--max-upload-rate', '256KiB/s']
-                    start(name, [*common, *flags])
-                else:
-                    start(name, [*common, '--out', str(destination)])
+                start(name, [*common, '--out', str(destination)])
                 started[name] = time.monotonic()
-                if mode.startswith('mesh'):
-                    wait(lambda: 'Mesh transfer admitted' in log(name), 'bounded sequential admission')
-                # Same favorable arrival schedule in every mode: first receiver
-                # completes, then all remaining receivers start. Its cost is included.
+                wait(lambda: 'Mesh transfer admitted' in log(name), 'bounded sequential admission')
+                # Measure delivery to a late group as well as a cold start.
                 if i == 0 and count > 1 and profile != 'cold-start':
                     wait(lambda: completed(0), 'first receiver verified before fanout')
                     completion[name] = time.monotonic()
 
-            departed = False
             while not all(completed(i) for i in range(count)):
                 sample()
                 for i in range(count):
                     name = f'r{i}'
                     if completed(i):
                         completion.setdefault(name, time.monotonic())
-                if profile == 'churn' and mode == 'mesh' and count > 1 and not departed:
-                    if any(mesh_stats(f'r{i}').get('bytes_from_peers', 0) > 0 for i in range(1,count)):
-                        killed.add('r0'); processes['r0'].kill(); processes['r0'].wait(timeout=5); departed = True
-                wait(lambda: True, 'transfer health')
                 for name, child in processes.items():
-                    if name not in killed and child.poll() not in (None,0):
+                    if child.poll() not in (None,0):
                         raise failure(name,'transfer')
                 if time.monotonic() > deadline:
                     raise AssertionError(f'{mode}/{profile}/{count}: transfer deadline')
@@ -357,32 +317,19 @@ def run_case(args, count, size, mode, profile, repetition):
                     with zipfile.ZipFile(actual) as archive:
                         if any(hashlib.sha256(archive.read(name)).hexdigest()!=sha for name,sha in entries.items()):
                             raise AssertionError('small-file archive member SHA256 mismatch')
-            # Settle endpoint status after completion; exclude this from wall time.
-            if mode.startswith('mesh'):
-                settle_end = time.monotonic()+.6
-                while time.monotonic()<settle_end:
-                    sample(); time.sleep(.04)
-                source = mesh_stats('sender')
-                peers = [mesh_stats(f'r{i}') for i in range(count)]
-                payload_bytes = source['payload_bytes_sent']
-                peer_bytes = sum(row['payload_bytes_sent'] for row in peers)
-                goroutines = max([source['goroutines'],*[row['goroutines'] for row in peers]])
-                errors = sum(row['CorruptChunks'] for row in peers)
-                retries = sum(row['scheduler']['Reassignments'] for row in peers)
-                timeouts = sum(row['scheduler']['Timeouts'] for row in peers)
-                source_frames = source['framed_wire_bytes_sent']
-                if mode == 'mesh' and count>1 and profile != 'cold-start' and sum(row['bytes_from_peers'] for row in peers)<=0:
-                    raise AssertionError('mesh sample contains no actual peer DATA')
-                if profile=='churn' and mode=='mesh' and count>1 and not departed:
-                    raise AssertionError('requested seeder churn was not exercised')
-            else:
-                wait(lambda: sender.poll() is not None, 'native authenticated completion receipts')
-                payload_bytes = file.stat().st_size
-                source_frames = goroutines = None
-                peer_bytes = errors = retries = timeouts = 0
-            if not mode.startswith('mesh'):
-                settle=time.monotonic()+.4
-                while time.monotonic()<settle:sample();time.sleep(.04)
+            # The sender reports periodically after the receivers have exited.
+            wait(lambda: mesh_stats('sender').get('payload_bytes_sent', 0) >= file.stat().st_size * count,
+                 'sender payload accounting')
+            source = mesh_stats('sender')
+            receivers = [mesh_stats(f'r{i}') for i in range(count)]
+            if any(row['bytes_from_sender'] != file.stat().st_size or row['bytes_from_peers'] or row['payload_bytes_sent']
+                   for row in receivers):
+                raise AssertionError('receiver payload did not come exclusively from the sender')
+            payload_bytes = source['payload_bytes_sent']
+            goroutines = max(source['goroutines'], *(row['goroutines'] for row in receivers))
+            errors = sum(row['CorruptChunks'] for row in receivers)
+            retries = sum(row['scheduler']['Reassignments'] for row in receivers)
+            timeouts = sum(row['scheduler']['Timeouts'] for row in receivers)
             for name in processes:
                 if name.startswith('r') and name!='relay' and (code in log(name) or password and password in log(name)):
                     raise AssertionError('receiver log leaked credential')
@@ -399,22 +346,20 @@ def run_case(args, count, size, mode, profile, repetition):
                         sha256=digest, all_checksums_verified=True, wall_seconds=end-begin,arrival_policy='no-preload; bounded sequential admissions' if profile=='cold-start' else 'first receiver completes before fanout',
                         receiver_seconds=[completion[f'r{i}']-started[f'r{i}'] for i in range(count)],
                         receiver_goodput_Bps=goodputs, jain_goodput_fairness=fairness,
-                        sender_payload_bytes=payload_bytes, peer_payload_bytes=peer_bytes,
-                        receiver_mesh_stats=peers if mode.startswith('mesh') else None,
-                        preloaded_seeder_payload_bytes=peers[0]['payload_bytes_sent'] if mode.startswith('mesh') and profile!='cold-start' else None,
-                        sender_framed_ciphertext_bytes=source_frames,
+                        sender_payload_bytes=payload_bytes, peer_payload_bytes=0,
+                        receiver_mesh_stats=receivers,
+                        sender_framed_ciphertext_bytes=source['framed_wire_bytes_sent'],
                         sender_primary_proxy_tcp_up_bytes=sent['up'], relay_tcp_ingress_bytes=relay_up,
                         relay_tcp_egress_bytes=relay_down,relay_bytes_source='relay accepted-socket counters' if relay_rows else 'primary-port proxy only (external relay)',
-                        payload_bytes_source='mesh successful writes' if mode.startswith('mesh') else 'exact verified fresh single-file workload length',
+                        payload_bytes_source='sender payload written through the relay',
                         sender_cpu_seconds=cpu.get('sender'), total_sampled_cpu_seconds=sum(cpu.values()),
                         sender_peak_rss_bytes=peak.get('sender',{}).get('rss_bytes'),
                         sum_process_peak_rss_bytes=sum(row['rss_bytes'] for row in peak.values()),
                         peak_process_resources=peak, sender_peak_handles=peak.get('sender',{}).get('handles'),
-                        peak_observed_goroutines=goroutines if not mode.startswith('mesh') else None,
-                        settled_max_goroutines=goroutines if mode.startswith('mesh') else None,
+                        settled_max_goroutines=goroutines,
                         proxy_peak_connections=sum(m.snapshot()['peak_connections'] for m in meters.values()),
                         retries=retries,timeouts=timeouts,hash_failures=errors,completion_rate=1,
-                        seeder_churn_exercised=departed, rate=rate, size_argument=size)
+                        rate=rate, size_argument=size)
         finally:
             for child in reversed(list(processes.values())):
                 if child.poll() is None:
@@ -454,20 +399,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary',required=True)
     parser.add_argument('--counts',default='2,5,10,20');parser.add_argument('--sizes',default='100000000')
-    parser.add_argument('--modes',default='single,mesh')
+    parser.add_argument('--modes', choices=('mesh',), default='mesh')
     parser.add_argument('--profiles',default='lan');parser.add_argument('--repeats',type=int,default=3)
     parser.add_argument('--timeout',type=float,default=600);parser.add_argument('--rate',default='32MiB/s')
     parser.add_argument('--output',required=True);parser.add_argument('--temp-dir');parser.add_argument('--relay')
     parser.add_argument('--keep-going',action='store_true')
     args=parser.parse_args();args.binary=str(Path(args.binary).resolve())
-    counts=[int(value) for value in args.counts.split(',')];sizes=args.sizes.split(',');modes=args.modes.split(',');profiles=args.profiles.split(',')
-    if not 1<=args.repeats<=10 or any(not 1<=count<=20 for count in counts) or not 30<=args.timeout<=1800:
-        parser.error('bounded repeats1..10, receivers1..20, timeout30..1800seconds required')
+    counts=[int(value) for value in args.counts.split(',')];sizes=args.sizes.split(',');modes=[args.modes];profiles=args.profiles.split(',')
+    if not 1<=args.repeats<=10 or any(not 2<=count<=20 for count in counts) or not 30<=args.timeout<=1800:
+        parser.error('bounded repeats1..10, receivers2..20, timeout30..1800seconds required')
     if any(size!='small' and not 1<=int(size)<=2**31 for size in sizes):parser.error('size must be1..2GiB bytes or small')
-    if any(mode not in ('single','mesh') for mode in modes):parser.error('unknown mode')
-    if any(profile not in ('lan','constrained','stream-delay','asymmetric','churn','cold-start') for profile in profiles):parser.error('unknown profile')
-    if (args.relay or 'stream-delay' in profiles) and any(not mode.startswith('mesh') for mode in modes):
-        parser.error('external relay/stream-delay measurements require mesh; native data uses additional relay ports')
+    if any(profile not in ('lan','constrained','stream-delay','cold-start') for profile in profiles):parser.error('unknown profile')
     output=Path(args.output);output.parent.mkdir(parents=True,exist_ok=True)
     rows=[]
     metadata=dict(platform=platform.platform(),cpu_count=os.cpu_count(),cpu_description=platform.processor(),harness_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(Path(args.binary).read_bytes()).hexdigest(),
@@ -476,7 +418,7 @@ def main():
                   go_version=command_text(['go','version']),
                   note='local private relay; sequential isolated cases; first receiver completes before fanout except cold-start; wall includes initial transfer/startup',
                   byte_scope='payload separate from framed ciphertext; proxy counters are actual forwarded TCP application bytes, exclude IP/TCP/retransmissions; only TCP relay modes are measured',
-                  small_files_adapter='same deterministic ZIP_STORED input in every mode; every member checked; mesh still single-file',
+                  small_files_adapter='deterministic ZIP_STORED input with SHA256 verification of each archive member',
                   packet_loss_note='Python does not drop IP packets; Docker lab netem applies only the isolated relay namespace',netem_delay=os.getenv('MESH_LAB_DELAY'),netem_loss=os.getenv('MESH_LAB_LOSS'))
     def save():
         output.write_text(json.dumps(dict(metadata=metadata,rows=rows,summary=summarize(rows)),indent=2)+'\n')
@@ -490,14 +432,12 @@ def main():
         for profile in profiles:
             for count in counts:
                 for mode in modes:
-                    if mode=='single' and count!=counts[0]:continue
-                    actual_count=1 if mode=='single' else count
                     for repetition in range(1,args.repeats+1):
                         try:
-                            row=run_case(args,actual_count,size,mode,profile,repetition);rows.append(row);save()
-                            print('PASS',mode,profile,actual_count,size,repetition,'seconds',round(row['wall_seconds'],3),'sender_payload',row['sender_payload_bytes'],flush=True)
+                            row=run_case(args,count,size,mode,profile,repetition);rows.append(row);save()
+                            print('PASS',mode,profile,count,size,repetition,'seconds',round(row['wall_seconds'],3),'sender_payload',row['sender_payload_bytes'],flush=True)
                         except Exception as error:
-                            rows.append(dict(mode=mode,profile=profile,receivers=actual_count,size_argument=size,repetition=repetition,error=str(error),completion_rate=0));save()
+                            rows.append(dict(mode=mode,profile=profile,receivers=count,size_argument=size,repetition=repetition,error=str(error),completion_rate=0));save()
                             if not args.keep_going:raise
     print('report',str(output),flush=True)
 

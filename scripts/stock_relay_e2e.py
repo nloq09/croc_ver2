@@ -1,11 +1,10 @@
-"""Verify that an unmodified relay supports legacy transfers and rejects group mode."""
+"""Verify that an unmodified relay rejects distribution rooms."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tarfile
 import tempfile
 
@@ -34,9 +33,7 @@ def main():
         relay = work/('stock.exe' if os.name == 'nt' else 'stock')
         subprocess.run(['go', 'build', '-buildvcs=false', '-o', str(relay), '.'], cwd=source, check=True)
         report = run_case(binary, b'croc group rejection fixture', 30, str(relay))
-        subprocess.run([sys.executable, '-B', str(root/'scripts/single_relay_e2e.py'), '--binary', binary, '--relay-binary', str(relay)], cwd=root, check=True)
         report.update(stock_relay_commit=STOCK, stock_tcp_sha256=hashlib.sha256((source/'src/tcp/tcp.go').read_bytes()).hexdigest(), relay_multi_extensions_present=False)
-        report['one_to_one_regression'] = dict(files=13, all_checksums_verified=True)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2)+'\n')
 

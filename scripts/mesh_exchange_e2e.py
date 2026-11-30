@@ -1,4 +1,4 @@
-"""Verify partial room occupancy, late admission, and automatic peer uploads."""
+"""Verify sender-only delivery to early, concurrent and late receivers."""
 import argparse
 import hashlib
 import json
@@ -13,9 +13,9 @@ import tempfile
 import time
 
 
-def run_case(binary, payload, timeout, relay_binary=None):
+def run_case(binary, payload, timeout, relay_binary=None, scalable=False):
     children, logs = [], []
-    code, password = 'm3-' + secrets.token_hex(32), secrets.token_hex(32)
+    code, password = '', secrets.token_hex(32)
     started = time.monotonic()
     deadline = started + timeout
     with tempfile.TemporaryDirectory(prefix='croc-mesh-exchange-') as temp:
@@ -25,7 +25,7 @@ def run_case(binary, payload, timeout, relay_binary=None):
             env = os.environ.copy()
             for key in ('CROC_SECRET', 'CROC_PASS', 'CROC_RELAY', 'CROC_RELAY6', 'LOGGER'):
                 env.pop(key, None)
-            env.update(CROC_SECRET=code, CROC_PASS=password, CROC_NO_UPDATE_CHECK='1')
+            env.update(CROC_SECRET=code, CROC_PASS=password)
             log = (root / (name + '.log')).open('wb')
             logs.append(log)
             executable = relay_binary if name == 'relay' and relay_binary else binary
@@ -62,7 +62,7 @@ def run_case(binary, payload, timeout, relay_binary=None):
                 sock.close()
             address = f'127.0.0.1:{ports[0]}'
             start('relay', ['relay', '--host', '127.0.0.1', '--ports', ','.join(map(str, ports)),
-                            '--source-join-limit', '3', '--max-pending-handshakes', '128',
+                            '--source-join-limit', '4', '--max-pending-handshakes', '128',
                             '--max-pending-handshakes-per-source', '128'])
 
             def ready():
@@ -76,8 +76,9 @@ def run_case(binary, payload, timeout, relay_binary=None):
             source = root / 'payload.bin'
             source.write_bytes(payload)
             expected = hashlib.sha256(payload).hexdigest()
-            common = ['--relay', address, '--no-update-check', 'mesh-transfer']
-            sender = start('A', [*common, '--listen', str(source), '--max-peers', '5', '--duration', '60s'])
+            common = ['--relay', address, 'mesh-transfer']
+            sender_flags = ['--scalable'] if scalable else []
+            sender = start('A', [*common, *sender_flags, '--listen', str(source), '--max-peers', '5', '--duration', '60s'])
             if relay_binary:
                 if (sender.wait(timeout=15) == 0 or 'relay supports pairwise rooms only' not in text('A')
                         or 'Mesh transfer ready:' in text('A')):
@@ -85,37 +86,38 @@ def run_case(binary, payload, timeout, relay_binary=None):
                 print('PASS: stock relay rejects group transfer before admission')
                 return dict(group_admitted=False, reported_upgrade_required=True)
             wait_for(lambda: 'Mesh transfer ready:' in text('A'), 'sender readiness')
+            prefix = 'g2-' if scalable else 'g1-'
+            invitation = re.search(r'Mesh transfer ready: (' + prefix + r'[0-9a-f]{64})\b', text('A'))
+            if invitation is None:
+                raise AssertionError('sender did not print a valid group invitation')
+            code = invitation[1]
             receiver_b = start('B', [*common, '--out', str(root / 'B'), '--duration', '35s'])
-            wait_for(lambda: 'Mesh file verified and published' in text('B'), 'first receiver finished before room filled')
-            if receiver_b.poll() is not None:
-                raise AssertionError('first receiver stopped before a late receiver could request its chunks')
-            start('C', [*common, '--out', str(root / 'C'), '--duration', '30s'])
-            wait_for(lambda: 'Mesh file verified and published' in text('C'), 'C assembled verified file')
-            for name in ('B', 'C'):
+            wait_for(lambda: receiver_b.poll() == 0, 'first receiver finished before room filled')
+            later = {name: start(name, [*common, '--out', str(root / name), '--duration', '30s'])
+                     for name in ('C', 'D')}
+            wait_for(lambda: all(child.poll() == 0 for child in later.values()), 'late receivers verified and exited')
+            names = ('B', 'C', 'D')
+            for name in names:
                 with (root / name / 'payload.bin').open('rb') as file:
                     if hashlib.file_digest(file, 'sha256').hexdigest() != expected:
                         raise AssertionError('wrong assembled SHA256')
                 if any(path.name.startswith('.croc-mesh-part-') for path in (root / name).iterdir()):
                     raise AssertionError('staged file left after successful publication')
-            b, c = stats('B'), stats('C')
-            required_source = b['bytes_from_sender'] + c['bytes_from_sender']
+            receivers = {name: stats(name) for name in names}
+            required_source = len(payload) * len(receivers)
             wait_for(lambda: stats('A') and stats('A')['payload_bytes_sent'] >= required_source,
                      'settled measured source writes')
-            wait_for(lambda: stats('B')['payload_bytes_sent'] >= c['bytes_from_peers'], 'settled B to C writes')
-            a, b = stats('A'), stats('B')
-            if b['bytes_from_sender'] != len(payload) or c['bytes_from_sender'] + c['bytes_from_peers'] != len(payload):
-                raise AssertionError('unique payload accounting mismatch')
             expected_chunks = (len(payload) + 32767) // 32768
-            if b['verified_chunks'] != expected_chunks or c['verified_chunks'] != expected_chunks:
-                raise AssertionError('verified chunk count mismatch')
-            for name in ('B', 'C'):
+            for name, row in receivers.items():
+                if row['bytes_from_sender'] != len(payload) or row['bytes_from_peers'] or row['payload_bytes_sent']:
+                    raise AssertionError('receiver did not get all payload directly from the sender through the relay')
+                if row['verified_chunks'] != expected_chunks:
+                    raise AssertionError('verified chunk count mismatch')
                 log = text(name)
                 if code in log or password in log or address in log or re.search(r'\b[0-9a-f]{64}\b', log):
                     raise AssertionError('receiver status leaked private identifiers')
-            if c['bytes_from_peers'] <= 0 or b['payload_bytes_sent'] < c['bytes_from_peers']:
-                raise AssertionError('no measured live B to C payload')
-            return dict(room_capacity=5, receivers=2, file_bytes=len(payload), chunks=expected_chunks,
-                        sha256=expected, A=a, B=b, C=c, peer_bytes_received=c['bytes_from_peers'],
+            return dict(room_capacity=5, receivers=len(receivers), file_bytes=len(payload), chunks=expected_chunks,
+                        sha256=expected, sender=stats('A'), receiver_stats=receivers,
                         wall_seconds=time.monotonic() - started)
         finally:
             for child in reversed(children):
@@ -140,18 +142,16 @@ def main():
         parser.error('timeout must be 30..90 seconds per case')
     binary = str(Path(args.binary).resolve())
     payload = hashlib.shake_256(b'croc mesh phase03 binary fixture').digest(100 * 32768 - 13)
-    mesh = run_case(binary, payload, args.timeout)
-    report = dict(platform=platform.platform(), mesh=mesh,
-                  peer_bytes_received=mesh['peer_bytes_received'],
+    standard = run_case(binary, payload, args.timeout)
+    scalable = run_case(binary, payload, args.timeout, scalable=True)
+    report = dict(platform=platform.platform(), standard=standard, scalable=scalable,
                   byte_metric='uncompressed file payload; excludes JSON/base64, AEAD and TCP overhead',
-                  conditions='two receivers in a five-slot room; B verified first, then C joins; no seed flag; three relay admissions',
+                  conditions='three receivers in a five-slot room; B finishes first, then C and D join',
                   binary_sha256=hashlib.sha256(Path(binary).read_bytes()).hexdigest())
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + '\n')
-    print('PASS: A to B, real B to C DATA, 100 verified chunks, assembled SHA256 matches')
-    print('peer_bytes_received', report['peer_bytes_received'])
-    print('SHA256', mesh['sha256'])
+    print('PASS: three SHA256-verified deliveries from the sender in both group modes')
 
 
 if __name__ == '__main__':

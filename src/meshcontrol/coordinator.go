@@ -76,7 +76,7 @@ type Options struct {
 
 func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
 func parentID(code string) (string, error) {
-	if !(strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-") || strings.HasPrefix(code, "m4-")) || !hexID(code[3:], 32) {
+	if !(isDistribution(code) || strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-") || strings.HasPrefix(code, "m4-")) || !hexID(code[3:], 32) {
 		return "", ErrAuth
 	}
 	return digest([]byte("croc/mesh-control-parent/v1/" + code)), nil
@@ -195,6 +195,10 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
+	senderOnly := isDistribution(o.Invitation)
+	if senderOnly && (cfg.MaxPeers < 2 || cfg.PeerDegree != 0 || o.ContinuePeers) {
+		return nil, ErrCapability
+	}
 	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
 		return nil, ErrCapability
 	}
@@ -214,9 +218,12 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	if o.Group == nil {
+	switch {
+	case o.Group == nil && senderOnly:
+		o.Group, e = tcp.CreateDistributionGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
+	case o.Group == nil:
 		o.Group, e = tcp.CreateGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
-	} else if o.Group.ID() != tcp.GroupOwner {
+	case o.Group.ID() != tcp.GroupOwner || o.Group.SenderOnly() != senderOnly:
 		e = ErrProtocol
 	}
 	if e != nil {
@@ -427,6 +434,9 @@ func (a *Coordinator) revokePairsLocked(peer string) {
 	}
 }
 func (a *Coordinator) planLocked() {
+	if isDistribution(a.options.Invitation) {
+		return
+	}
 	peers := a.snapshotLocked()
 	sort.Slice(peers, func(i, j int) bool { return peers[i].ID < peers[j].ID })
 	wanted := map[string]bool{}
@@ -521,7 +531,7 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 	if s.Receive(&hello, time.Now().Add(a.config.HandshakeTimeout)) != nil || hello.Kind != "HELLO" || hello.Version != Version || hello.Swarm != "" || hello.PeerID != "" || hello.Expires <= time.Now().UnixMilli() {
 		return
 	}
-	if hello.Capability != chunkCapability(a.options.Chunks) {
+	if hello.Capability != chunkCapability(a.options.Chunks) || isDistribution(a.options.Invitation) && hello.Seed {
 		_ = s.Send(Control{Kind: "ERROR", Version: Version, Capability: chunkCapability(a.options.Chunks)})
 		return
 	}

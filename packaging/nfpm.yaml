@@ -7,9 +7,8 @@ section: utils
 priority: optional
 maintainer: croc maintainers <zack.scholl+croc@gmail.com>
 description: |
-  Easily and securely send files between computers.
-  Transfer files, directories, and text using a short code, with encrypted
-  peer-to-peer connections and relay fallback.
+  Securely send one file to multiple receivers using an invitation and an
+  encrypted transfer through a croc relay.
 homepage: https://github.com/schollz/croc
 license: MIT
 depends:

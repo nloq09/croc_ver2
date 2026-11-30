@@ -48,9 +48,7 @@ func main() {
 		// second Ctrl-C use the operating system's default immediate behavior
 		// while the first still gets a bounded graceful-shutdown window.
 		stop()
-		// Commands get a chance to close connections and remove temporary files.
-		// The longer backstop is retained for croc ssh, which may need to restore
-		// terminal state, notify guests, and stop its child process.
+		// Commands get a chance to close connections and preserve resume state.
 		select {
 		case err = <-errCh:
 		case <-time.After(5 * time.Second):

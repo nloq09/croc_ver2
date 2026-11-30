@@ -38,7 +38,7 @@ func CheckGroupReadiness(ctx context.Context, address, password string, ports []
 	if _, err = rand.Read(id[:]); err != nil {
 		return err
 	}
-	group, err := CreateGroup(ctx, address, password, hex.EncodeToString(id[:]), 1)
+	group, err := CreateDistributionGroup(ctx, address, password, hex.EncodeToString(id[:]), 2)
 	if err != nil {
 		return errors.New("group readiness authentication or room capability failed; check relay password and build")
 	}

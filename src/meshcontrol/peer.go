@@ -67,6 +67,10 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
+	senderOnly := isDistribution(o.Invitation)
+	if senderOnly && (seed || cfg.PeerDegree != 0 || o.ContinuePeers) {
+		return nil, ErrCapability
+	}
 	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
 		return nil, ErrCapability
 	}
@@ -77,12 +81,17 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stage := "allocation"
 	fail := func() (*Node, error) { cancel(); return nil, fmt.Errorf("%w: %s", ErrAdmission, stage) }
-	if o.Group == nil {
+	switch {
+	case o.Group == nil && senderOnly:
+		o.Group, e = tcp.JoinDistributionGroup(ctx, o.Relay, o.Password, parent)
+	case o.Group == nil:
 		o.Group, e = tcp.JoinGroup(ctx, o.Relay, o.Password, parent)
-		if e != nil {
-			cancel()
-			return nil, fmt.Errorf("%w: %w", ErrAdmission, e)
-		}
+	case o.Group.ID() == tcp.GroupOwner || o.Group.SenderOnly() != senderOnly:
+		e = ErrProtocol
+	}
+	if e != nil {
+		cancel()
+		return nil, fmt.Errorf("%w: %w", ErrAdmission, e)
 	}
 	var token [32]byte
 	if _, e = rand.Read(token[:]); e != nil {
@@ -360,6 +369,9 @@ func verifyOffer(o Offer, pub ed25519.PublicKey, swarm mesh.SwarmID, manifestDig
 	return nil
 }
 func (n *Node) acceptOffer(o Offer) error {
+	if isDistribution(n.options.Invitation) {
+		return ErrCapability
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.ctx.Err() != nil {

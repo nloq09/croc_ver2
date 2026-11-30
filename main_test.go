@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -21,8 +22,7 @@ const secondInterruptHelperEnvironment = "CROC_SECOND_INTERRUPT_HELPER"
 func TestWaitingSendExitsPromptlyOnInterrupt(t *testing.T) {
 	if relayAddress := os.Getenv(interruptHelperEnvironment); relayAddress != "" {
 		os.Args = []string{
-			"croc", "--relay", relayAddress, "--ignore-stdin", "--disable-clipboard",
-			"send", "--no-local", "--text", "interrupt-test",
+			"croc", "--relay", relayAddress, "mesh-transfer", "--listen", "payload.txt",
 		}
 		main()
 		return
@@ -60,7 +60,10 @@ func TestWaitingSendExitsPromptlyOnInterrupt(t *testing.T) {
 
 	command := exec.Command(os.Args[0], "-test.run=^TestWaitingSendExitsPromptlyOnInterrupt$")
 	command.Dir = t.TempDir()
-	command.Env = append(os.Environ(), interruptHelperEnvironment+"="+listener.Addr().String(), "CROC_CONFIG_DIR="+t.TempDir(), "CROC_SECRET=interrupt-test-code")
+	if err := os.WriteFile(filepath.Join(command.Dir, "payload.txt"), []byte("interrupt-test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command.Env = append(os.Environ(), interruptHelperEnvironment+"="+listener.Addr().String(), "CROC_SECRET=", "LOGGER=")
 	command.Stdout = io.Discard
 	var output bytes.Buffer
 	command.Stderr = &output

@@ -136,3 +136,73 @@ func TestRelayGroupRoutesPeersAndIsolatesBlockedStreams(t *testing.T) {
 		t.Fatal("closed receiver did not release blocked writer")
 	}
 }
+
+func TestDistributionGroupRoutesOnlyOwnerStreams(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- RunWithListener(listener, "private", WithCtx(ctx), WithLogLevel("error")) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	address, room := listener.Addr().String(), strings.Repeat("b", 64)
+	host, err := CreateDistributionGroup(ctx, address, "private", room, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	if legacy, err := JoinGroup(ctx, address, "private", room); err == nil {
+		legacy.Close()
+		t.Fatal("legacy join entered a distribution room")
+	}
+
+	receivers := make([]*Group, 2)
+	for i := range receivers {
+		member, err := JoinDistributionGroup(ctx, address, "private", room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer member.Close()
+		receivers[i] = member
+		if err := host.Allow(ctx, member.ID()); err != nil {
+			t.Fatal(err)
+		}
+		// The owner stream arrives after approval on the same relay connection.
+		key := [32]byte{byte(i)}
+		stream, err := host.Dial(ctx, member.ID(), GroupMesh, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		accepted, source, _, err := member.Accept(ctx, GroupMesh, GroupOwner, key)
+		if err != nil || source != GroupOwner {
+			t.Fatal(source, err)
+		}
+		defer accepted.Close()
+	}
+
+	a, b := receivers[0], receivers[1]
+	key := [32]byte{42}
+	stream, err := a.Dial(ctx, b.ID(), GroupPeer, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	blocked, stop := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer stop()
+	accepted, _, _, err := b.Accept(blocked, GroupPeer, a.ID(), key)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		if accepted != nil {
+			accepted.Close()
+		}
+		t.Fatalf("approved receiver could open a stream to another receiver: %v", err)
+	}
+}

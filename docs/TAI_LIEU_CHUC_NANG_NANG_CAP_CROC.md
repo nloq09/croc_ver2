@@ -1,5 +1,7 @@
 # Tài liệu chức năng nâng cấp Croc
 
+> Tài liệu này mô tả các chế độ mesh của những nhánh trước. Xem [cách gửi nhóm trên nhánh hiện tại](../README.md#gửi-tệp-cho-nhiều-người).
+
 ## 1. Giới thiệu ngắn
 
 Croc giúp gửi file giữa các máy bằng mã mời. Một máy chạy lệnh gửi, các máy nhận nhập mã để kết nối. Croc Ver2 bổ sung cách gửi một file cho nhiều máy trong một phòng. Các máy nhận có thể chia sẻ từng phần file cho nhau trong lúc phiên còn chạy.

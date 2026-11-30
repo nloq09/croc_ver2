@@ -37,8 +37,8 @@ jobs:
         run: go test ./src/meshexchange -run '^$' -bench BenchmarkSchedulerLarge -benchmem -count 3 > artifacts/scheduler.txt
       - name: Real2/5/10/20receiver comparisons,3samples each
         run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 2,5,10,20 --sizes 4194304 --modes mesh --repeats 3 --timeout 180 --output artifacts/scaling.json
-      - name: Churn and asymmetric peer benchmark profiles
-        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 5 --sizes 4194304 --modes mesh --profiles constrained,stream-delay,asymmetric,churn,cold-start --repeats 3 --timeout 180 --output artifacts/profiles.json
+      - name: Group relay benchmark profiles
+        run: python -B scripts/mesh_benchmark.py --binary artifacts/croc --counts 5 --sizes 4194304 --modes mesh --profiles constrained,stream-delay,cold-start --repeats 3 --timeout 180 --output artifacts/profiles.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -61,7 +61,7 @@ jobs:
           docker compose -f compose.mesh.yml up --wait --wait-timeout 300
           docker compose -f compose.mesh.yml exec -T relay /croc-entrypoint.sh --relay 127.0.0.1:9009 relay-check --ports 9009,9010
           docker compose -f compose.mesh.yml down
-          printf 'm4-' > "$RUNNER_TEMP/mesh-invitation"
+          printf 'g2-' > "$RUNNER_TEMP/mesh-invitation"
           head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' >> "$RUNNER_TEMP/mesh-invitation"
           if docker run --rm --network none -e CROC_SECRET_FILE=/run/invitation -v "$RUNNER_TEMP/mesh-invitation:/run/invitation:ro" croc-multi:local --relay 127.0.0.1:1 mesh-transfer --max-peers 21 > "$RUNNER_TEMP/invitation-check" 2>&1; then
             exit 1

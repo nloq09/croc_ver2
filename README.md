@@ -10,6 +10,48 @@
 </p>
 
 
+## Gửi tệp cho nhiều người
+
+Build cả CLI và relay từ nhánh này để gửi một tệp cho nhiều người trong
+cùng phòng. Mỗi máy nhận kiểm tra SHA-256 trước khi xuất tệp. Người gửi
+giữ phòng mở đến hết thời lượng để người đến sau có thể tải.
+
+```sh
+go build .
+export CROC_PASS='your-private-relay-password'
+./croc relay --host 0.0.0.0 --ports 9009,9010
+```
+
+Trên máy gửi, đặt cùng `CROC_PASS` rồi chạy lệnh sau. Chia sẻ mã mời
+`g1-` với những người nhận qua kênh riêng.
+
+```sh
+./croc --relay YOUR_RELAY:9009 mesh-transfer --listen dataset.bin --max-peers 5 --duration 90s
+```
+
+Trên từng máy nhận, đặt cùng `CROC_PASS` và mã mời vào `CROC_SECRET`.
+
+```sh
+CROC_SECRET='<invitation>' ./croc --relay YOUR_RELAY:9009 mesh-transfer --out received --duration 90s
+```
+
+Trên PowerShell, dùng `go build -o croc.exe .`, `$env:CROC_PASS = '...'`,
+`$env:CROC_SECRET = '...'` và thay `./croc` bằng `.\croc.exe`.
+
+Ở chế độ mặc định, máy nhận tải từ máy gửi rồi tự thoát. Thêm `--p2p`
+vào lệnh máy gửi để các máy nhận trao đổi chunk đã xác minh qua relay.
+Máy nhận tự nhận biết chế độ từ mã mời và tiếp tục chia sẻ sau khi tải xong
+đến hết `--duration` hoặc khi phiên đóng.
+
+Mã thường là `g1-` hoặc `m3-`, hỗ trợ tối đa 10 người nhận, tệp 32 MiB
+và phiên 90 giây. Thêm `--scalable` ở máy gửi để tạo mã `g2-` hoặc `m4-`,
+hỗ trợ tối đa 20 người nhận, tệp 2 GiB và phiên 30 phút. Nếu tải bị gián đoạn,
+chạy lại với cùng thư mục đích để dùng lại các chunk đã xác minh. Nếu người
+gửi mở phòng mới, dùng mã mời mới.
+
+Xem [hướng dẫn vận hành relay](docs/self-hosted-relay.md) và
+[giới hạn của phòng gửi nhóm](docs/mesh/README.md).
+
 ## About
 
 `croc` is a tool that allows any two computers to simply and securely transfer files and folders. AFAIK, _croc_ is the only CLI file-transfer tool that does **all** of the following:
@@ -24,94 +66,6 @@
 - Can **use a proxy**, like Tor
 
 For more information about `croc`, see [my blog post](https://schollz.com/tinker/croc6/) or read a [recent interview I did](https://console.substack.com/p/console-91).
-
-## Multi-receiver group room
-
-The sender and each receiver use one TCP connection to the same room on an
-upgraded croc relay. Use `mesh-transfer` for group transfers. Receivers start
-as they join, and new receivers can join while the sender is online and the
-room has space.
-
-Start a new mesh session to replace an old `m1-` or `a1-` invitation.
-For a regular one-to-one transfer, use `croc send`.
-
-See the [Vietnamese guide to the Croc upgrades](docs/TAI_LIEU_CHUC_NANG_NANG_CAP_CROC.md)
-for step-by-step transfer flows, annotated Go excerpts, and review questions.
-
-### Experimental mesh control plane (phase 02)
-
-```sh
-croc --relay YOUR_RELAY:9009 mesh-control --listen dataset.bin --max-peers 3 --duration 90s
-# In three peer terminals, export CROC_SECRET with the displayed m2- invitation:
-croc --relay YOUR_RELAY:9009 mesh-control --expect-peers 2 --duration 20s
-```
-
-This separate relay-only command implements sender-authorized discovery,
-short-lived signed admission and independent PAKE-confirmed peer links carrying
-authenticated heartbeat/metadata. It sends no file content. Optional `--seed`
-records consent, and `--stop-seed-after 5s` revokes it while keeping membership.
-Use `mesh-transfer` for sharing verified file chunks between receivers.
-Use its `m2-` invitation with `mesh-control`. See the
-[working CLI, APIs and test report](docs/mesh/phase-02.md) and
-[control protocol, security and bounds](docs/mesh/control-plane.md).
-
-### Experimental peer chunk exchange (phase 03)
-
-```sh
-croc --relay YOUR_RELAY:9009 mesh-transfer --listen dataset.bin --max-peers 2 --duration 90s
-# Export CROC_SECRET with the displayed m3- invitation in receiver terminals.
-croc --relay YOUR_RELAY:9009 mesh-transfer --out received-B --duration 60s
-# C can join at any time while the room has space.
-croc --relay YOUR_RELAY:9009 mesh-transfer --out received-C --duration 40s
-```
-
-`mesh-transfer` sends actual peer DATA over authenticated private-relay links.
-It verifies every chunk before temporary-file writes, rehashes seed reads and
-publishes only after full SHA256 verification, without replacing an existing file.
-The MVP supports one regular file up to 32 MiB with `m3-`/`mesh-chunks-v1`.
-Every receiver shares verified chunks while connected, including after its
-file is complete. It can leave with Ctrl+C. See the
-[protocol, scheduler, nonce rules and limits](docs/mesh/chunk-exchange.md).
-
-### Mesh churn and verified restart (phase 04)
-
-Mesh receivers keep partial files by default. Run the receiver again in the
-same output directory with the current invitation. If the sender restarted,
-use its new invitation. The receiver authenticates the current manifest and
-rehashes local chunks before requesting the missing parts or sharing them.
-Reuse requires the same destination filename and file contents. An existing
-final file is reused only if its entire SHA256 matches. Use `--resume=false`
-to disable partial-file reuse and retention for a run.
-
-`--continue-peers` optionally keeps already authorized pair links when the
-source disconnects, bounded by their existing signed ticket expiry (default30s).
-There is no offline join or renewal. Missing chunks produce an explicit
-`insufficient availability` error. Explicit authenticated revocation terminates
-membership. Revocation cannot erase bytes already downloaded or instantly reach
-offline nodes; surviving tickets remain valid only until their expiry.
-
-For m3, set the sender's room capacity with `--max-peers` (1–10, default 5).
-The default shared upload ceiling is 1 MiB/s. `--max-upload-rate`,
-`--per-link-upload-rate` and the existing global `--throttleUpload` apply to
-the group upload scheduler. Mesh resume uses 32 KiB chunk IDs.
-See [commands, limits and real fault tests](docs/mesh/phase-04.md).
-
-### Experimental mesh scaling (phase 05)
-
-`mesh-transfer --scalable` negotiates `m4-`/`mesh-chunks-v2`: one file up to
-2GiB,20 receivers, a bounded degree-four peer graph and at most30minutes.
-Use `--max-peers 20` on the sender to allow up to 20 receivers.
-Receiver sharing uses a default shared upload ceiling of 1 MiB/s.
-`--seed-concurrency` bounds workers and `--metrics=false` suppresses numeric
-status. Control and peer traffic share one group room on an upgraded relay;
-`--mesh-relay-only=false` fails explicitly. Tailcat direct/DERP is available for ordinary one-to-one transfers.
-
-See the [operations, threat model and CLI](docs/mesh/README.md),
-[measured benchmark methodology/results](docs/mesh/benchmark.md),
-[implementation/validation report](docs/mesh/phase-05.md), and
-[experimental release checklist](docs/mesh/release-checklist.md).
-`compose.mesh.yml` provides a hardened private relay; the separate isolated
-netem laboratory tests packet loss without changing public infrastructure.
 
 ![Example](src/install/customization.gif)
 
@@ -381,7 +335,7 @@ CROC_SECRET='six-word-invitation' croc ssh
 
 Everyone sees one persistent terminal. Multiple read/write participants may
 type; read-only participants receive the same output but their input is
-discarded. 
+discarded.
 
 This does not expose an SSH daemon or require an account, public IP, inbound
 port, or SSH key setup. The invitation authenticates an ephemeral Tailcat
@@ -390,7 +344,7 @@ cannot establish a direct path; if Tailcat itself is unavailable, the client
 reauthenticates and carries the pinned SSH stream over the ordinary croc relay.
 Remote commands, forwarding, and SFTP are disabled. Anyone who receives an
 invitation has the role printed beside it until the host stops, so treat both
-invitations as secrets. 
+invitations as secrets.
 
 See the
 [SSH sharing design and security guide](src/docs/SSH_SHARING.md) for protocol,

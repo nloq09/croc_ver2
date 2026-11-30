@@ -1,161 +1,35 @@
-# Experimental mesh operations
+# Group file transfer
 
-`mesh-transfer` sends to a group using an upgraded relay and updated clients.
-The sender and each receiver keep one connection to a shared room for
-coordination and chunks. The first admitted receiver starts downloading, and
-later receivers can join whenever a slot is available. Historical phase
-reports below describe earlier transports.
+Use [the group CLI examples](../../README.md#gửi-tệp-cho-nhiều-người) to start
+one verified file transfer in a relay room. Every receiver has one authenticated
+connection to the room owner through the relay. In the default mode, the
+relay rejects streams between receivers, including after their admission.
 
-## Commands and versions
+- Standard invitations start with `g1-` and support one file up to 32 MiB,
+  2–10 receiver slots, and a deadline up to 90 seconds.
+- `--scalable` generates `g2-` invitations for one file up to 2 GiB,
+  2–20 receiver slots, and a deadline up to 30 minutes.
+- Add `--p2p` on the sender to create an `m3-` invitation, or combine it
+  with `--scalable` for `m4-`. These rooms let receivers exchange verified
+  chunks over authenticated peer streams carried by the relay. Receivers
+  detect the mode from the invitation.
+- The sender stays online until the deadline or Ctrl+C. Receivers in a
+  sender-only room exit after publication. P2P receivers keep sharing
+  verified chunks until their session deadline or disconnect.
+- If the sender disconnects during a download, the receiver keeps partial
+  data for a later attempt. `--continue-peers` lets P2P receivers keep
+  downloading from already authorized peers while their tickets remain valid.
+- Use the same output directory to resume. Each recovered chunk is checked
+  against the authenticated manifest. A new sender session uses a new
+  invitation. Use `--resume=false` to disable partial reuse.
+- `--max-upload-rate` limits each uploading endpoint across its active
+  streams. `--per-link-upload-rate` limits each stream. The defaults are
+  1 MiB/s total and no per-stream limit.
 
-`mesh-control` uses `m2-` for discovery only. `mesh-transfer` with `m3-` supports
-one regular file up to32MiB and10 receivers, including verified restart. New
-`mesh-transfer --scalable` uses `m4-` and signed `mesh-chunks-v2` negotiation:
-one regular file up to2GiB,20 receivers, an8MiB authenticated manifest, bounded
-degree-four peer topology and sessions of at most30minutes. A scalable receiver
-recognizes `m4-` from `CROC_SECRET`. There is no silent m4-to-m3 downgrade.
+Run `croc relay-check` against the selected relay before sharing an
+invitation. Both the client and the relay must support distribution rooms.
+See [relay setup and operations](../self-hosted-relay.md).
 
-```powershell
-# Private relay: expose both ports only to your intended deployment.
-$env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
-.\bin\croc.exe relay --host 127.0.0.1 --ports 9009,9010 --source-join-limit 1024 --max-connections 512 --max-pending-handshakes 128 --max-pending-handshakes-per-source 128 --metrics
-
-# A: source. Prints its invitation once; keep it private.
-$env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --scalable --listen dataset.bin --mesh-max-peers 20 --max-upload-rate 8MiB/s --duration 20m
-
-# B: receiver. Verified chunks are shared automatically while connected.
-$env:CROC_PASS = 'YOUR_PRIVATE_RELAY_PASSWORD'
-$env:CROC_SECRET = 'm4-PASTE_INVITATION_HERE'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-B --max-upload-rate 1MiB/s --seed-concurrency 2 --duration 20m
-
-# C/D/others: separate output directories and independent processes.
-$env:CROC_SECRET = 'm4-PASTE_SAME_INVITATION_HERE'
-.\bin\croc.exe --relay 127.0.0.1:9009 mesh-transfer --out received-C --duration 20m
-```
-
-`--max-peers` and `--mesh-max-peers` are aliases for setting the sender's
-room capacity. Start large groups in waves or wait for each `admitted` line
-before starting the next receiver. Every receiver serves verified chunks
-while connected, even after completion. The default aggregate payload ceiling
-is 1 MiB/s. `--per-link-upload-rate` and
-the existing global `--throttleUpload` further restrict each link. `0` explicitly
-removes a rate ceiling. `--seed-concurrency` allows1–4 serving workers per link;
-request window `--inflight` stays1–4. Set `--request-timeout` up to10s for low
-rates or high latency. `--metrics=false` disables numeric endpoint status;
-relay numeric metrics are off unless `relay --metrics` is specified.
-
-## Architecture and bounds
-
-The source signs a SHA256 manifest over its PAKE-confirmed original channel.
-The coordinator signs membership and pair tickets. A peer link uses a fresh
-pair secret, PAKE, channel confirmation, directional payload keys and monotonic
-AEAD nonce counters. v2 uses a separate capability key domain and a hard400,000
-packet limit per direction; legacy limits remain10,000. Tickets still expire
-within at most60s (default30s) and are renewed only by the live authority.
-
-The scalable coordinator uses a deterministic degree-four ring over admitted
-receivers, connected through the private relay; it does not form190 peer pairs
-for20 receivers. The source retains one authenticated channel per receiver.
-Topology changes revoke old tickets before offering replacements.
-The scheduler scans a rotating 512-chunk candidate window,
-uses local rarity/load/failure scores, keeps only active request owners in its
-timeout set and wakes on received frames. Endgame is bounded to two owners.
-The native shared upload governor supplies token buckets and round-robin grants.
-
-At most65,536 chunks of32KiB,20 source links or four peer links plus a source link
-per receiver are expected in CLI scaling mode. Every link keeps bounded inbound
-and outbound frame queues, four serving transactions, and up to four workers.
-No whole-file chunk cache is retained; disk reads are at most one chunk per
-worker and are rehashed before serving. Metadata and authenticated manifests
-remain bounded; raising limits requires a new reviewed protocol change.
-
-## Threat model and privacy
-
-The relay may observe timing, traffic sizes and connections. It can deny service
-or misroute ciphertext; it cannot authenticate a peer, sign a manifest/ticket or
-decrypt the file. The invitation authorizes fresh admissions while the source is
-active, so treat it as a secret and distribute it through a trusted channel.
-There is no identity approval list beyond possession of that invitation and
-source-issued leases. Default peer status and metrics contain no IP, invitation,
-token, key, file content or user filename. Sender readiness deliberately displays
-the invitation once. Do not publish raw readiness logs. Existing generic relay
-error/debug logs may contain network endpoints; keep debug off in deployments.
-
-An authorized malicious peer can lie about availability, stall or send bad data.
-Every accepted chunk is checked against the source-authenticated manifest before
-write/HAVE. Bad/malformed peers are banned for that receiver session. TTL,
-deadlines, bounded attempts, cooldown/circuit breaker and queue limits contain
-resource abuse; they cannot guarantee availability against colluding seeders.
-Replay, wrong swarm, mismatched capability, wrong offset/size, forged ticket and
-unexpected fields fail closed. This transfer path does not decompress input.
-Root-scoped receivefs rejects traversal/symlinks and publishes without overwrite.
-
-Receivers automatically retain partial files by destination and content hash.
-Restart with the current invitation and the same output directory. A sender
-restart opens a new session and may use a new invitation. Fresh admission and
-manifest verification precede rehashing actual disk bytes. A partial file can
-have only one active writer and stays on disk until the file completes or the
-partial is deleted. Pass `--resume=false` to disable this behavior for a run.
-Older encrypted checkpoints still require their original invitation and
-manifest. `--continue-peers` permits only already signed,
-unexpired pair links to continue after source loss, with complete availability.
-The only complete seeder may be outside a receiver's bounded peer neighborhood;
-bytes existing elsewhere in the swarm do not imply a usable authorized link.
-Missing data yields `insufficient availability`; no offline join/renewal exists.
-Explicit authenticated revocation terminates membership. Revocation cannot erase
-downloaded bytes or instantly reach an offline node; existing ticket TTL bounds
-that exposure. It revokes current leases/links, not knowledge of an invitation;
-a bearer may request a fresh identity while that invitation remains active.
-End the session/rotate the invitation to withdraw bearer access. See
-[phase04](phase-04.md) for crash and recovery details.
-
-## Transport and compatibility
-
-Group control and chunk traffic use one room over the upgraded croc relay.
-Each peer link authenticates independently over a logical stream on the
-member connection. `--mesh-relay-only` defaults to true. Ordinary one-to-one
-croc transfers can negotiate Tailcat direct/DERP separately.
-
-Use current clients and a group-capable relay for `m2-`, `m3-`, `m4-` and
-`a1-` sessions. For a directory or several files, package them in an archive
-before using `mesh-transfer`.
-
-## Deployment, troubleshooting and release gate
-
-`compose.mesh.yml` extends the existing hardened relay image: loopback published
-ports, read-only filesystem, dropped capabilities, no-new-privileges, process,
-memory, socket and handshake limits. It uses `CROC_RELAY_PASSWORD_FILE` as a
-Compose secret; the entrypoint passes the secret through environment, not argv.
-For file-backed Compose secrets, arrange read access for container UID65534
-while keeping the host parent directory private, or use a managed secret store;
-do not assume standalone Compose remaps a file's host ownership/permissions.
-`CROC_SECRET_FILE` optionally loads an invitation for containerized endpoints and
-rejects simultaneous inline/file settings. Do not mount source files on a relay.
-The separate `compose.mesh-netem.yml` laboratory grants NET_ADMIN only inside
-its isolated relay namespace; it has no published ports or host-network changes.
-
-- `admission rejected`: check private relay/password, upgraded endpoints, pending
-  quota, remaining join budget and consistent max-peers. Stagger a large group.
-- `mesh partial file is already in use`: stop the other receiver writing to the
-  same output before retrying, or choose a different output directory.
-- `mesh checkpoint invalid`: older encrypted checkpoints require their
-  original invitation and manifest. An expired checkpoint can be bypassed
-  by starting with a fresh output directory.
-- `insufficient availability`: a needed verified chunk has no live authorized
-  source. Restore the original sender or restart with a still-valid source;
-  unauthenticated availability cannot authorize an offline restart.
-- Timeouts/slow transfer: lower per-link window/concurrency or increase the
-  request deadline within its bound; a very low byte ceiling may need over10s
-  for one32KiB chunk and is outside this request policy.
-
-Before any experimental release: require clean vet/go-fix, full Linux suite,
-targeted races on Linux/Windows/macOS, codec/manifest fuzzing, actual peer DATA
-with SHA256, legacy/native regressions,20-receiver checks, resume/churn/revoke,
-Docker secret/readiness and isolated netem gates. Review raw benchmark artifacts,
-limits and threat model. Do not move tags manually: the repository's Prepare
-Release workflow still owns release versions/tags/artifacts. This phase does not
-publish a release or modify public infrastructure.
-
-See [benchmark methodology and measured results](benchmark.md) and
-[phase05 implementation/validation](phase-05.md).
+The [peer chunk protocol](chunk-exchange.md) explains the P2P data path.
+The [phase reports](phase-05.md) and [benchmark history](benchmark.md)
+record earlier snapshots and experiments.

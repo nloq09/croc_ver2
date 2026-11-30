@@ -50,7 +50,7 @@ func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 		t.Fatal("unauthenticated peer discovered/admitted")
 	}
 	wrong := o
-	wrong.Invitation, _ = NewInvitation()
+	wrong.Invitation, _ = NewChunkInvitation()
 	if n, e := Join(ctx, wrong, false); e == nil {
 		n.Close()
 		t.Fatal("wrong invitation")
@@ -96,10 +96,11 @@ func TestUnauthorizedWrongSecretSpoofAndForeignSwarm(t *testing.T) {
 }
 func TestLeaseExpiryBlockedAdmissionAndOfferRenewal(t *testing.T) {
 	ctx, addr, _ := relayFixture(t)
-	code, _ := NewInvitation()
+	code, _ := NewChunkInvitation()
 	cfg := Config{MaxPeers: 3, MaxPending: 1, HandshakeTimeout: time.Second, LeaseTTL: 4 * time.Second, OfferTTL: time.Second, IdleTimeout: 2 * time.Second, Heartbeat: 300 * time.Millisecond}
-	o := Options{Relay: addr, Password: "private-pass", Invitation: code, Config: cfg}
-	a, e := Listen(ctx, o, trustedFixture(t))
+	trusted := trustedFixture(t)
+	o := Options{Relay: addr, Password: "private-pass", Invitation: code, Config: cfg, Chunks: testChunkHandler{trusted}}
+	a, e := Listen(ctx, o, trusted)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -123,8 +124,8 @@ func TestLeaseExpiryBlockedAdmissionAndOfferRenewal(t *testing.T) {
 	group.Close()
 	first := joinFixture(t, ctx, o, false)
 	second := joinFixture(t, ctx, o, false)
-	eventually(t, "pair heartbeat", func() bool {
-		return first.Snapshot().AuthenticatedPings > 0 && second.Snapshot().AuthenticatedMetadata > 0
+	eventually(t, "authenticated pair", func() bool {
+		return first.Snapshot().ConnectedLinks > 0 && second.Snapshot().ConnectedLinks > 0
 	})
 	first.mu.Lock()
 	initialSeen := len(first.seen)

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/schollz/croc/v11/src/mesh"
@@ -14,6 +15,11 @@ import (
 const ChunkFeature = "mesh-chunks-v1"
 const ScaleFeature = "mesh-chunks-v2"
 const MaxChunkPacketBytes = 64 * 1024
+
+const DistributionPrefix = "g1-"
+const ScalableDistributionPrefix = "g2-"
+const ChunkInvitationPrefix = "m3-"
+const ScaleInvitationPrefix = "m4-"
 
 // ChunkHandler is explicitly negotiated and signed into grants/pair tickets.
 // Bootstrap runs on the PAKE-confirmed sender channel before any chunk traffic.
@@ -37,16 +43,33 @@ type chunkOutbound struct {
 }
 
 func chunkCapability(h ChunkHandler) string {
-	if h != nil {
-		if c, ok := h.(interface{ Capability() string }); ok && c.Capability() == ScaleFeature {
-			return ScaleFeature
-		}
-		return ChunkFeature
+	if c, ok := h.(interface{ Capability() string }); ok && c.Capability() == ScaleFeature {
+		return ScaleFeature
 	}
-	return ""
+	return ChunkFeature
 }
-func NewChunkInvitation() (string, error) { id, e := randomID(32); return "m3-" + id, e }
-func NewScaleInvitation() (string, error) { id, e := randomID(32); return "m4-" + id, e }
+func NewChunkInvitation() (string, error) {
+	id, e := randomID(32)
+	return ChunkInvitationPrefix + id, e
+}
+func NewScaleInvitation() (string, error) {
+	id, e := randomID(32)
+	return ScaleInvitationPrefix + id, e
+}
+
+func NewDistributionInvitation(scalable bool) (string, error) {
+	prefix := DistributionPrefix
+	if scalable {
+		prefix = ScalableDistributionPrefix
+	}
+	id, err := randomID(32)
+	return prefix + id, err
+}
+
+func isDistribution(code string) bool {
+	return strings.HasPrefix(code, DistributionPrefix) || strings.HasPrefix(code, ScalableDistributionPrefix)
+}
+
 func maxLease(h ChunkHandler) time.Duration {
 	if chunkCapability(h) == ScaleFeature {
 		return 30 * time.Minute
@@ -60,13 +83,13 @@ func peerDegree(c Config) int {
 	return c.MaxPeers - 1
 }
 func validChunkInvitation(code string, h ChunkHandler) bool {
-	if h == nil {
-		return len(code) > 3 && code[:3] == "m2-"
+	if len(code) <= 3 {
+		return false
 	}
 	if chunkCapability(h) == ScaleFeature {
-		return len(code) > 3 && code[:3] == "m4-"
+		return strings.HasPrefix(code, ScaleInvitationPrefix) || strings.HasPrefix(code, ScalableDistributionPrefix)
 	}
-	return len(code) > 3 && code[:3] == "m3-"
+	return strings.HasPrefix(code, ChunkInvitationPrefix) || strings.HasPrefix(code, DistributionPrefix)
 }
 func (s *Session) enableChunkPackets() {
 	s.enableChunkPacketsFor(ChunkFeature)

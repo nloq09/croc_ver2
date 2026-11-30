@@ -1,37 +1,19 @@
 package cli
 
 import (
-	"context"
-	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	internalcli "github.com/schollz/croc/v11/internal/cli"
-	"github.com/schollz/croc/v11/src/codephrase"
 )
 
-func TestRetiredMultiCodeRejectedBeforeNetwork(t *testing.T) {
-	for prefix, want := range map[string]error{
-		"m1-":  codephrase.ErrRetiredMultiCode,
-		"mc1-": codephrase.ErrRetiredMultiCode,
-		"a1-":  codephrase.ErrRetiredAutoCode,
-	} {
-		t.Setenv("CROC_SECRET", prefix+strings.Repeat("a", 64))
-		err := newApp().RunContext(context.Background(), []string{"croc", "--no-update-check", "--relay", "127.0.0.1:1"})
-		if !errors.Is(err, want) {
-			t.Fatalf("%s: expected %v, got %v", prefix, want, err)
-		}
-	}
-}
-
 func TestClientRelayDefaultAndOverrides(t *testing.T) {
-	const envRelay = "127.0.0.1:9009"
+	const envRelay = "127.0.0.1:19009"
 	const flagRelay = "127.0.0.1:9010"
 	for _, tt := range []struct {
 		name, env, flag, want string
 	}{
-		{name: "default", want: "54.252.249.132:19009"},
+		{name: "default", want: "127.0.0.1:9009"},
 		{name: "environment", env: envRelay, want: envRelay},
 		{name: "flag takes precedence", env: envRelay, flag: flagRelay, want: flagRelay},
 	} {

@@ -74,9 +74,8 @@ type Options struct {
 	Group *tcp.Group
 }
 
-func NewInvitation() (string, error) { s, e := randomID(32); return "m2-" + s, e }
 func parentID(code string) (string, error) {
-	if !(strings.HasPrefix(code, "m2-") || strings.HasPrefix(code, "m3-") || strings.HasPrefix(code, "m4-")) || !hexID(code[3:], 32) {
+	if !(isDistribution(code) || strings.HasPrefix(code, ChunkInvitationPrefix) || strings.HasPrefix(code, ScaleInvitationPrefix)) || !hexID(code[3:], 32) {
 		return "", ErrAuth
 	}
 	return digest([]byte("croc/mesh-control-parent/v1/" + code)), nil
@@ -192,18 +191,20 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 	if e != nil || trusted == nil || (o.Relay == "" && o.Group == nil) {
 		return nil, ErrProtocol
 	}
-	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
+	if o.Chunks == nil {
+		return nil, ErrCapability
+	}
+	senderOnly := isDistribution(o.Invitation)
+	if senderOnly && (cfg.MaxPeers < 2 || cfg.PeerDegree != 0 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
 	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
 		return nil, ErrCapability
 	}
-	if o.Chunks != nil {
-		swarm, hash := o.Chunks.Identity()
-		m := trusted.Snapshot()
-		if swarm != m.Swarm || hash != m.Digest {
-			return nil, ErrAuth
-		}
+	swarm, hash := o.Chunks.Identity()
+	m := trusted.Snapshot()
+	if swarm != m.Swarm || hash != m.Digest {
+		return nil, ErrAuth
 	}
 	id, e := parentID(o.Invitation)
 	if e != nil {
@@ -214,9 +215,12 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	if o.Group == nil {
+	switch {
+	case o.Group == nil && senderOnly:
+		o.Group, e = tcp.CreateDistributionGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
+	case o.Group == nil:
 		o.Group, e = tcp.CreateGroup(ctx, o.Relay, o.Password, id, cfg.MaxPeers)
-	} else if o.Group.ID() != tcp.GroupOwner {
+	case o.Group.ID() != tcp.GroupOwner || o.Group.SenderOnly() != senderOnly:
 		e = ErrProtocol
 	}
 	if e != nil {
@@ -224,7 +228,6 @@ func Listen(ctx context.Context, o Options, trusted *mesh.TrustedManifest) (*Coo
 		clear(priv)
 		return nil, fmt.Errorf("%w: relay allocation unavailable: %w", ErrAdmission, e)
 	}
-	m := trusted.Snapshot()
 	a := &Coordinator{options: o, config: cfg, swarm: m.Swarm, manifestDigest: m.Digest, public: pub, private: priv, ctx: ctx, cancel: cancel, pending: map[string]Grant{}, peers: map[string]*controlPeer{}, pairs: map[string]pairRecord{}, joins: rate.NewLimiter(1, 10), now: time.Now, newID: randomID}
 	if chunkCapability(o.Chunks) == ScaleFeature {
 		a.joins = rate.NewLimiter(4, 20)
@@ -427,6 +430,9 @@ func (a *Coordinator) revokePairsLocked(peer string) {
 	}
 }
 func (a *Coordinator) planLocked() {
+	if isDistribution(a.options.Invitation) {
+		return
+	}
 	peers := a.snapshotLocked()
 	sort.Slice(peers, func(i, j int) bool { return peers[i].ID < peers[j].ID })
 	wanted := map[string]bool{}
@@ -521,7 +527,7 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 	if s.Receive(&hello, time.Now().Add(a.config.HandshakeTimeout)) != nil || hello.Kind != "HELLO" || hello.Version != Version || hello.Swarm != "" || hello.PeerID != "" || hello.Expires <= time.Now().UnixMilli() {
 		return
 	}
-	if hello.Capability != chunkCapability(a.options.Chunks) {
+	if hello.Capability != chunkCapability(a.options.Chunks) || isDistribution(a.options.Invitation) && hello.Seed {
 		_ = s.Send(Control{Kind: "ERROR", Version: Version, Capability: chunkCapability(a.options.Chunks)})
 		return
 	}
@@ -550,12 +556,10 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 	if s.Send(Control{Kind: "HELLO", Version: Version, Swarm: a.swarm, PeerID: p.peer.ID, Expires: p.peer.Expires, Member: &p.peer}) != nil {
 		return
 	}
-	if a.options.Chunks != nil {
-		if e = a.options.Chunks.Bootstrap(ctx, s, true, a.swarm, a.manifestDigest); e != nil {
-			return
-		}
-		s.enableChunkPacketsFor(chunkCapability(a.options.Chunks))
+	if e = a.options.Chunks.Bootstrap(ctx, s, true, a.swarm, a.manifestDigest); e != nil {
+		return
 	}
+	s.enableChunkPacketsFor(chunkCapability(a.options.Chunks))
 	// Pending-handshake quota is released before the long-lived control session.
 	releasePending()
 	a.mu.Lock()
@@ -585,22 +589,17 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 		}
 	}()
 	defer func() { cancel(); <-writerDone }()
-	if a.options.Chunks != nil {
-		dataDone := make(chan struct{})
-		a.mu.Lock()
-		remote := p.peer
-		a.mu.Unlock()
-		go func() {
-			defer close(dataDone)
-			defer cancel()
-			_ = a.options.Chunks.Run(ctx, ChunkLink{Remote: remote, Send: func(b json.RawMessage) error { return sendChunk(ctx, dataOut, b) }, Receive: dataIn, CanSeed: func() bool { return ctx.Err() == nil }, WireSent: s.WireSent})
-		}()
-		defer func() { cancel(); <-dataDone }()
-	}
-	limit := rate.NewLimiter(10, 10)
-	if a.options.Chunks != nil {
-		limit = rate.NewLimiter(32, 32)
-	}
+	dataDone := make(chan struct{})
+	a.mu.Lock()
+	remote := p.peer
+	a.mu.Unlock()
+	go func() {
+		defer close(dataDone)
+		defer cancel()
+		_ = a.options.Chunks.Run(ctx, ChunkLink{Remote: remote, Send: func(b json.RawMessage) error { return sendChunk(ctx, dataOut, b) }, Receive: dataIn, CanSeed: func() bool { return ctx.Err() == nil }, WireSent: s.WireSent})
+	}()
+	defer func() { cancel(); <-dataDone }()
+	limit := rate.NewLimiter(32, 32)
 	dataLimit := rate.NewLimiter(1024, 32)
 	if chunkCapability(a.options.Chunks) == ScaleFeature {
 		dataLimit = rate.NewLimiter(8192, 256)
@@ -611,7 +610,7 @@ func (a *Coordinator) serve(parent, nonce string, member uint32, c *comm.Comm, r
 			return
 		}
 		if m.Kind == "CHUNK" {
-			if a.options.Chunks == nil || m.Capability != chunkCapability(a.options.Chunks) || !dataLimit.Allow() || dispatchChunk(ctx, dataIn, m.Payload) != nil {
+			if m.Capability != chunkCapability(a.options.Chunks) || !dataLimit.Allow() || dispatchChunk(ctx, dataIn, m.Payload) != nil {
 				return
 			}
 			a.mu.Lock()

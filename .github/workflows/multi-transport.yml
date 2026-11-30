@@ -30,17 +30,13 @@ jobs:
       - name: Mesh core race regressions
         run: go test -race -timeout 5m ./src/mesh ./src/meshcontrol ./src/meshexchange ./src/pakekey
       - name: Race and security regressions
-        run: go test -race -timeout 5m ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Group|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|LocalPinnedTLSBootstrap|Retired)'
+        run: go test -race -timeout 5m ./src/tcp ./src/croc ./src/tailcattransport ./src/cli ./src/message -run 'Test(Connection|Distribution|Group|Multi|Mesh|Relay|Tailcat|Staged|SelfHosted|Retired)'
       - name: Build independent endpoints
         run: go build -o croc-group.exe .
-      - name: Sender-authorized mesh control and three real peer CLIs
-        run: python -B scripts/mesh_control_e2e.py --binary croc-group.exe --output artifacts/mesh-control.json
-      - name: Partially filled room and automatic chunk sharing with a late receiver
+      - name: Group delivery and peer sharing with early and late receivers
         run: python -B scripts/mesh_exchange_e2e.py --binary croc-group.exe --output artifacts/mesh-exchange.json
-      - name: Mesh churn crash resume and conditional source loss
+      - name: Group receiver resume and sender disconnect
         run: python -B scripts/mesh_resilience_e2e.py --binary croc-group.exe --output artifacts/mesh-resilience.json
-      - name: One-to-one relay regression
-        run: python -B scripts/single_relay_e2e.py --binary croc-group.exe
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -69,7 +65,7 @@ jobs:
           (cd artifacts/mesh-phase03 && go build -o ../mesh03 .)
       - name: Group room rejects historical phase03 client
         run: python -B scripts/mesh_resilience_e2e.py --binary artifacts/croc --previous artifacts/mesh03 --interop-only --output artifacts/mesh-interop.json
-      - name: Stock relay compatibility for regular transfers and group rejection
+      - name: Stock relay rejects the distribution room
         run: python -B scripts/stock_relay_e2e.py --binary artifacts/croc --output artifacts/stock-relay.json
       - name: Validate existing container and secret-file deployment
         run: |

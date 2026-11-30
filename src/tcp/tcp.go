@@ -615,7 +615,7 @@ func (s *server) clientCommunication(c *comm.Comm, handshake handshakeResult) (r
 	}
 	admissionRoom := room
 	if strings.HasPrefix(room, groupPrefix) {
-		id, _, valid := parseGroupRoom(room)
+		id, _, _, valid := parseGroupRoom(room)
 		if !valid {
 			return room, sendAdmission("invalid group room")
 		}

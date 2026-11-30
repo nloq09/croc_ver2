@@ -1,4 +1,4 @@
-"""A sender plus B/C/D, real verified peer DATA, isolated private relay."""
+"""Send one verified file to three receivers through an isolated relay."""
 import argparse
 import json
 from pathlib import Path
@@ -13,6 +13,6 @@ subprocess.run([sys.executable,'-B',str(Path(__file__).with_name('mesh_benchmark
                 '--binary',args.binary,'--counts','3','--sizes','4194304','--modes','mesh',
                 '--repeats','1','--timeout','120','--output',args.output],check=True)
 row=json.loads(Path(args.output).read_text())['rows'][0]
-if row['preloaded_seeder_payload_bytes']<=0:
-    raise AssertionError('demo requires actual upload from the completed B seeder')
-print('Verified B peer upload bytes:',row['preloaded_seeder_payload_bytes'])
+if not row['all_checksums_verified'] or row['peer_payload_bytes'] != 0:
+    raise AssertionError('expected verified delivery from the sender to all receivers')
+print('Receivers verified:', row['receivers'])

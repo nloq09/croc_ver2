@@ -86,7 +86,6 @@ func newApp() *cli.App {
    Join a shared terminal:
       CROC_SECRET=six-word-invitation croc ssh`
 	app.Commands = []*cli.Command{
-		meshControlCommand(),
 		meshTransferCommand(),
 		{
 			Name: "relay-check", Usage: "verify self-hosted relay protocol, ports, group room support and password",
@@ -186,8 +185,6 @@ func newApp() *cli.App {
 				&cli.IntFlag{Name: "port", Value: 9009, Usage: "base port for the relay", EnvVars: []string{"CROC_PORT"}},
 				&cli.IntFlag{Name: "transfers", Value: 5, Usage: "number of ports to use for relay"},
 				&cli.IntFlag{Name: "max-rooms-open", Value: tcp.DEFAULT_MAX_ROOMS_OPEN, Usage: "maximum waiting rooms per relay port", EnvVars: []string{"CROC_MAX_ROOMS_OPEN"}},
-				&cli.DurationFlag{Name: "room-ttl", Value: tcp.DEFAULT_ROOM_TTL, Usage: "maximum relay room lifetime", EnvVars: []string{"CROC_ROOM_TTL"}},
-				&cli.DurationFlag{Name: "room-cleanup-interval", Value: tcp.DEFAULT_ROOM_CLEANUP_INTERVAL, Usage: "interval between relay room expiration checks", EnvVars: []string{"CROC_ROOM_CLEANUP_INTERVAL"}},
 				&cli.IntFlag{Name: "max-pending-handshakes", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES, Usage: "maximum incomplete handshakes per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES"}},
 				&cli.IntFlag{Name: "max-connections", Value: tcp.DefaultMaxConnections, Usage: "maximum live sockets per relay port, including established pairs", EnvVars: []string{"CROC_MAX_CONNECTIONS"}},
 				&cli.IntFlag{Name: "max-pending-handshakes-per-source", Value: tcp.DEFAULT_MAX_PENDING_HANDSHAKES_PER_SOURCE, Usage: "maximum incomplete handshakes per source IP per relay port", EnvVars: []string{"CROC_MAX_PENDING_HANDSHAKES_PER_SOURCE"}},
@@ -247,9 +244,6 @@ func newApp() *cli.App {
 	app.HideHelp = false
 	app.HideVersion = false
 	app.Action = func(c *cli.Context) error {
-		if c.Args().First() == "auto-transfer" {
-			return errors.New("auto-transfer was retired; use mesh-transfer for group sending")
-		}
 		if c.Args().First() == "serve" {
 			return errors.New("the web server has moved to the standalone croc-web binary")
 		}
@@ -734,6 +728,7 @@ func send(c *cli.Context) (err error) {
 	}
 	writeTailcatRelayFallbackWarning(os.Stderr, crocOptions.Quiet, downgradedTransport)
 	publicRelayMode := usesPublicRelay(c, crocOptions)
+
 	var fnames []string
 	stdinIsPipe := false
 	if !c.Bool("ignore-stdin") && os.Stdin != nil {
@@ -775,17 +770,8 @@ func send(c *cli.Context) (err error) {
 	classicInsecureMode := utils.Exists(getClassicConfigFile(true))
 	envSecret := os.Getenv("CROC_SECRET")
 	crocOptions.SharedSecret = resolveSendSharedSecret(crocOptions.SharedSecret, envSecret)
-	if codephrase.IsRetiredMultiCode(crocOptions.SharedSecret) {
-		return codephrase.ErrRetiredMultiCode
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
-		return codephrase.ErrRetiredAutoCode
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
-		return errors.New("mesh chunk invitation requires mesh-transfer; not file send")
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
-		return errors.New("mesh control invitation requires mesh-control; not file send")
+	if err := codephrase.CheckFileTransferCode(crocOptions.SharedSecret); err != nil {
+		return err
 	}
 	if shouldExitForUnixSendCode(runtime.GOOS, c.IsSet("code"), classicInsecureMode, envSecret) {
 		fmt.Printf(`On UNIX systems, to send with a custom code phrase,
@@ -1148,17 +1134,8 @@ Run croc with no argument and paste the link at the prompt, or use:
 	if storeclient.IsStoredValue(crocOptions.SharedSecret) {
 		return receiveStored(c, crocOptions.SharedSecret)
 	}
-	if codephrase.IsRetiredMultiCode(crocOptions.SharedSecret) {
-		return codephrase.ErrRetiredMultiCode
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "a1-") {
-		return codephrase.ErrRetiredAutoCode
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "m2-") {
-		return errors.New("mesh control invitation requires mesh-control; not file receive")
-	}
-	if strings.HasPrefix(crocOptions.SharedSecret, "m3-") || strings.HasPrefix(crocOptions.SharedSecret, "m4-") {
-		return errors.New("mesh chunk invitation requires mesh-transfer; not file receive")
+	if err := codephrase.CheckFileTransferCode(crocOptions.SharedSecret); err != nil {
+		return err
 	}
 	if publicRelayMode {
 		if err = assignPublicRelayForCode(&crocOptions); err != nil {
@@ -1216,14 +1193,6 @@ func relay(c *cli.Context) (err error) {
 	}
 	if maxRoomsOpen <= 0 {
 		return fmt.Errorf("--max-rooms-open must be positive")
-	}
-	roomTTL := c.Duration("room-ttl")
-	if roomTTL <= 0 {
-		return errors.New("--room-ttl must be positive")
-	}
-	roomCleanupInterval := c.Duration("room-cleanup-interval")
-	if roomCleanupInterval <= 0 {
-		return errors.New("--room-cleanup-interval must be positive")
 	}
 	maxPendingHandshakes := c.Int("max-pending-handshakes")
 	if maxPendingHandshakes <= 0 {
@@ -1347,8 +1316,6 @@ func relay(c *cli.Context) (err error) {
 				tcp.WithLogLevel(debugString),
 				tcp.WithMaxRoomsOpen(maxRoomsOpen),
 				tcp.WithMaxConnections(maxConnections),
-				tcp.WithRoomTTL(roomTTL),
-				tcp.WithRoomCleanupInterval(roomCleanupInterval),
 				tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 				tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 				tcp.WithFirstMessageTimeout(firstMessageTimeout),
@@ -1371,8 +1338,6 @@ func relay(c *cli.Context) (err error) {
 		tcp.WithLogLevel(debugString),
 		tcp.WithMaxRoomsOpen(maxRoomsOpen),
 		tcp.WithMaxConnections(maxConnections),
-		tcp.WithRoomTTL(roomTTL),
-		tcp.WithRoomCleanupInterval(roomCleanupInterval),
 		tcp.WithMaxPendingHandshakes(maxPendingHandshakes),
 		tcp.WithMaxPendingHandshakesPerSource(maxPendingHandshakesPerSource),
 		tcp.WithFirstMessageTimeout(firstMessageTimeout),

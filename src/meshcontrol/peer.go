@@ -19,12 +19,10 @@ import (
 )
 
 type Stats struct {
-	Peers                 int    `json:"peers"`
-	ConnectedLinks        int    `json:"connected_links"`
-	AuthenticatedPings    uint64 `json:"authenticated_pings"`
-	AuthenticatedMetadata uint64 `json:"authenticated_metadata"`
-	LinkFailures          int    `json:"link_failures"`
-	Seed                  bool   `json:"seed"`
+	Peers          int  `json:"peers"`
+	ConnectedLinks int  `json:"connected_links"`
+	LinkFailures   int  `json:"link_failures"`
+	Seed           bool `json:"seed"`
 }
 type peerLink struct {
 	ticket    Ticket
@@ -64,7 +62,11 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	if e != nil || (o.Relay == "" && o.Group == nil) {
 		return nil, ErrProtocol
 	}
-	if o.Chunks == nil && (cfg.MaxPeers > 5 || o.ContinuePeers) {
+	if o.Chunks == nil {
+		return nil, ErrCapability
+	}
+	senderOnly := isDistribution(o.Invitation)
+	if senderOnly && (seed || cfg.PeerDegree != 0 || o.ContinuePeers) {
 		return nil, ErrCapability
 	}
 	if !validChunkInvitation(o.Invitation, o.Chunks) || chunkCapability(o.Chunks) != ScaleFeature && (cfg.MaxPeers > 10 || cfg.LeaseTTL > 5*time.Minute || cfg.PeerDegree != 0) {
@@ -77,12 +79,17 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stage := "allocation"
 	fail := func() (*Node, error) { cancel(); return nil, fmt.Errorf("%w: %s", ErrAdmission, stage) }
-	if o.Group == nil {
+	switch {
+	case o.Group == nil && senderOnly:
+		o.Group, e = tcp.JoinDistributionGroup(ctx, o.Relay, o.Password, parent)
+	case o.Group == nil:
 		o.Group, e = tcp.JoinGroup(ctx, o.Relay, o.Password, parent)
-		if e != nil {
-			cancel()
-			return nil, fmt.Errorf("%w: %w", ErrAdmission, e)
-		}
+	case o.Group.ID() == tcp.GroupOwner || o.Group.SenderOnly() != senderOnly:
+		e = ErrProtocol
+	}
+	if e != nil {
+		cancel()
+		return nil, fmt.Errorf("%w: %w", ErrAdmission, e)
 	}
 	var token [32]byte
 	if _, e = rand.Read(token[:]); e != nil {
@@ -102,10 +109,7 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 		return fail()
 	}
 	cleanup := true
-	stage = "HELLO"
-	if o.Chunks != nil {
-		stage = "HELLO (mesh-chunks-v1 upgrade required)"
-	}
+	stage = "HELLO (mesh-chunks-v1 upgrade required)"
 	defer func() {
 		if cleanup {
 			s.Close()
@@ -138,20 +142,17 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 	if s.Receive(&accepted, time.UnixMilli(g.Expires)) != nil || accepted.Kind != "HELLO" || accepted.Version != Version || accepted.Swarm != g.Swarm || accepted.PeerID != g.Peer.ID || accepted.Member == nil || *accepted.Member != g.Peer {
 		return fail()
 	}
-	n := &Node{options: o, config: cfg, ctx: ctx, cancel: cancel, session: s, public: append([]byte(nil), welcome.PublicKey...), swarm: g.Swarm, manifestDigest: g.Digest, self: g.Peer, peers: map[string]Peer{}, links: map[string]*peerLink{}, seen: map[string]bool{}}
-	n.sourceCtx, n.sourceCancel = context.WithCancel(ctx)
-	if o.Chunks != nil {
-		if e = o.Chunks.Bootstrap(ctx, s, false, g.Swarm, g.Digest); e != nil {
-			stage = "sender manifest or local checkpoint rejected"
-			return fail()
-		}
-		swarm, hash := o.Chunks.Identity()
-		if swarm != g.Swarm || hash != g.Digest {
-			return fail()
-		}
-		s.enableChunkPacketsFor(chunkCapability(o.Chunks))
-		n.dataIn = make(chan json.RawMessage, 8)
+	stage = "sender manifest or local checkpoint rejected"
+	if e = o.Chunks.Bootstrap(ctx, s, false, g.Swarm, g.Digest); e != nil {
+		return fail()
 	}
+	swarm, hash := o.Chunks.Identity()
+	if swarm != g.Swarm || hash != g.Digest {
+		return fail()
+	}
+	s.enableChunkPacketsFor(chunkCapability(o.Chunks))
+	n := &Node{options: o, config: cfg, ctx: ctx, cancel: cancel, session: s, public: append([]byte(nil), welcome.PublicKey...), swarm: g.Swarm, manifestDigest: g.Digest, self: g.Peer, peers: map[string]Peer{}, links: map[string]*peerLink{}, seen: map[string]bool{}, dataIn: make(chan json.RawMessage, 8)}
+	n.sourceCtx, n.sourceCancel = context.WithCancel(ctx)
 	cleanup = false
 	n.wg.Add(2)
 	go n.readControl()
@@ -165,14 +166,12 @@ func Join(ctx context.Context, o Options, seed bool) (*Node, error) {
 			n.cancel()
 		}
 	})
-	if o.Chunks != nil {
-		n.wg.Go(func() {
-			defer n.sourceLost()
-			_ = o.Chunks.Run(n.sourceCtx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
-				return n.send(Control{Kind: "CHUNK", Capability: chunkCapability(o.Chunks), Payload: b})
-			}, Receive: n.dataIn, CanSeed: n.seedAllowed, WireSent: s.WireSent})
-		})
-	}
+	n.wg.Go(func() {
+		defer n.sourceLost()
+		_ = o.Chunks.Run(n.sourceCtx, ChunkLink{Remote: Peer{ID: "sender", Seed: true, Expires: g.Peer.Expires}, Origin: true, Send: func(b json.RawMessage) error {
+			return n.send(Control{Kind: "CHUNK", Capability: chunkCapability(o.Chunks), Payload: b})
+		}, Receive: n.dataIn, CanSeed: n.seedAllowed, WireSent: s.WireSent})
+	})
 	return n, nil
 }
 func (n *Node) Done() <-chan struct{} { return n.ctx.Done() }
@@ -286,7 +285,7 @@ func (n *Node) readControl() {
 			n.cancel()
 			return
 		case "CHUNK":
-			if n.options.Chunks == nil || m.Capability != chunkCapability(n.options.Chunks) || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
+			if m.Capability != chunkCapability(n.options.Chunks) || dispatchChunk(n.ctx, n.dataIn, m.Payload) != nil {
 				return
 			}
 		case "PING":
@@ -360,6 +359,9 @@ func verifyOffer(o Offer, pub ed25519.PublicKey, swarm mesh.SwarmID, manifestDig
 	return nil
 }
 func (n *Node) acceptOffer(o Offer) error {
+	if isDistribution(n.options.Invitation) {
+		return ErrCapability
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.ctx.Err() != nil {
@@ -480,65 +482,24 @@ func (n *Node) runLink(ctx context.Context, o Offer, link *peerLink) {
 	if n.sourceCtx.Err() == nil && n.send(Control{Kind: "PEER_ACCEPT", LinkID: t.Session}) != nil && !n.options.ContinuePeers {
 		return
 	}
-	if n.options.Chunks != nil {
-		s.enableChunkPacketsFor(chunkCapability(n.options.Chunks))
-		in := make(chan json.RawMessage, 8)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			defer link.cancel()
-			_ = n.options.Chunks.Run(ctx, ChunkLink{Remote: other, Send: func(body json.RawMessage) error { m := makeMessage("CHUNK"); m.Payload = body; return s.Send(m) }, Receive: in, CanSeed: n.seedAllowed, WireSent: s.WireSent})
-		}()
-		defer func() { link.cancel(); <-done }()
-		limit := rate.NewLimiter(1024, 32)
-		if chunkCapability(n.options.Chunks) == ScaleFeature {
-			limit = rate.NewLimiter(8192, 256)
-		}
-		for {
-			var m peerMessage
-			if s.Receive(&m, minTime(time.Now().Add(n.config.IdleTimeout), time.UnixMilli(t.Expires))) != nil || !valid(m) || m.Kind != "CHUNK" || !limit.Allow() || dispatchChunk(ctx, in, m.Payload) != nil {
-				return
-			}
-		}
-	}
-	writerDone := make(chan struct{})
+	s.enableChunkPacketsFor(chunkCapability(n.options.Chunks))
+	in := make(chan json.RawMessage, 8)
+	done := make(chan struct{})
 	go func() {
-		defer close(writerDone)
+		defer close(done)
 		defer link.cancel()
-		if s.Send(makeMessage("METADATA")) != nil {
-			return
-		}
-		ticker := time.NewTicker(n.config.Heartbeat)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if s.Send(makeMessage("PING")) != nil {
-					return
-				}
-			}
-		}
+		_ = n.options.Chunks.Run(ctx, ChunkLink{Remote: other, Send: func(body json.RawMessage) error { m := makeMessage("CHUNK"); m.Payload = body; return s.Send(m) }, Receive: in, CanSeed: n.seedAllowed, WireSent: s.WireSent})
 	}()
-	defer func() { link.cancel(); <-writerDone }()
-	limit := rate.NewLimiter(10, 10)
+	defer func() { link.cancel(); <-done }()
+	limit := rate.NewLimiter(1024, 32)
+	if chunkCapability(n.options.Chunks) == ScaleFeature {
+		limit = rate.NewLimiter(8192, 256)
+	}
 	for {
 		var m peerMessage
-		if s.Receive(&m, minTime(time.Now().Add(n.config.IdleTimeout), time.UnixMilli(t.Expires))) != nil || !valid(m) || !limit.Allow() {
+		if s.Receive(&m, minTime(time.Now().Add(n.config.IdleTimeout), time.UnixMilli(t.Expires))) != nil || !valid(m) || m.Kind != "CHUNK" || !limit.Allow() || dispatchChunk(ctx, in, m.Payload) != nil {
 			return
 		}
-		n.mu.Lock()
-		switch m.Kind {
-		case "PING":
-			n.stats.AuthenticatedPings++
-		case "METADATA":
-			n.stats.AuthenticatedMetadata++
-		default:
-			n.mu.Unlock()
-			return
-		}
-		n.mu.Unlock()
 	}
 }
 func minTime(a, b time.Time) time.Time {

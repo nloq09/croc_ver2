@@ -187,11 +187,26 @@ func ParseSSH(secret string) (SSHComponents, error) {
 	}, nil
 }
 
-var ErrRetiredMultiCode = errors.New("legacy multi-room invitations are retired; start a new mesh-transfer session")
-var ErrRetiredAutoCode = errors.New("automatic transfer invitations are retired; start a new mesh-transfer session")
-
-func IsRetiredMultiCode(code string) bool {
-	return strings.HasPrefix(code, "m1-") || strings.HasPrefix(code, "mc1-")
+// CheckFileTransferCode stops active and retired group invitations from being
+// interpreted as legacy one-to-one passphrases.
+func CheckFileTransferCode(secret string) error {
+	prefix, payload, ok := strings.Cut(secret, "-")
+	if !ok {
+		return nil
+	}
+	switch prefix {
+	case "g1", "g2":
+		if len(payload) == 64 {
+			if _, err := hex.DecodeString(payload); err == nil {
+				return errors.New("group invitation requires mesh-transfer")
+			}
+		}
+	case "m3", "m4":
+		return errors.New("group invitation requires mesh-transfer")
+	case "a1", "m1", "m2", "mc1":
+		return errors.New("retired group invitation; start a new mesh-transfer session")
+	}
+	return nil
 }
 
 // Parse resolves a croc code into the relay room and PAKE passphrase used by
@@ -199,17 +214,8 @@ func IsRetiredMultiCode(code string) bool {
 // format. Four lowercase ASCII words keep compatibility with the previous
 // four-word format; every other valid code uses croc's legacy byte-based split.
 func Parse(secret string) (Components, error) {
-	if IsRetiredMultiCode(secret) {
-		return Components{}, ErrRetiredMultiCode
-	}
-	if strings.HasPrefix(secret, "a1-") {
-		return Components{}, ErrRetiredAutoCode
-	}
-	if strings.HasPrefix(secret, "m3-") || strings.HasPrefix(secret, "m4-") {
-		return Components{}, errors.New("mesh chunk invitation requires mesh-transfer; not a file-transfer code")
-	}
-	if strings.HasPrefix(secret, "m2-") {
-		return Components{}, errors.New("mesh control invitation requires mesh-control; not a file-transfer code")
+	if err := CheckFileTransferCode(secret); err != nil {
+		return Components{}, err
 	}
 	if len(secret) < 6 {
 		return Components{}, ErrCodeTooShort

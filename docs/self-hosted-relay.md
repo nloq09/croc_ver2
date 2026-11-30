@@ -1,6 +1,8 @@
 # Self-hosted group relay operations
 
-Group transfers use one room on an upgraded relay. Set the same private
+Group transfers use one room on a relay built from this branch. The sender
+can enable peer chunk exchange with `--p2p`.
+Set the same private
 `CROC_PASS` in the service environment and on each client. Run:
 
 ```sh
@@ -9,7 +11,7 @@ croc --relay 127.0.0.1:9009 relay-check --ports 9009,9010 --timeout 8s
 ```
 
 The readiness command checks framed ping/pong on each configured port and
-creates and closes an authenticated group on the control port. To verify
+creates and closes an authenticated distribution room on the control port. To verify
 routing through a firewall, run it from a permitted external client as well.
 
 A group of N receivers uses N+1 live connections. Admission limits apply

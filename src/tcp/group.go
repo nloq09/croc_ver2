@@ -34,20 +34,26 @@ const (
 var ErrGroupProtocol = errors.New("relay group protocol unavailable or invalid; use an upgraded croc relay")
 var ErrGroupUnsupported = errors.New("relay supports pairwise rooms only; use an upgraded croc relay for mesh")
 
-func parseGroupRoom(room string) (id string, limit int, valid bool) {
+func parseGroupRoom(room string) (id string, limit int, senderOnly, valid bool) {
 	parts := strings.Split(strings.TrimPrefix(room, groupPrefix), "/")
 	if len(parts) != 2 || len(parts[0]) != 64 {
-		return "", 0, false
+		return "", 0, false, false
 	}
 	raw, err := hex.DecodeString(parts[0])
 	if err != nil || hex.EncodeToString(raw) != parts[0] {
-		return "", 0, false
+		return "", 0, false, false
 	}
-	if parts[1] == "join" {
-		return parts[0], 0, true
+	switch parts[1] {
+	case "join", "receive":
+		return parts[0], 0, parts[1] == "receive", true
 	}
-	limit, err = strconv.Atoi(parts[1])
-	return parts[0], limit, err == nil && limit >= 1 && limit <= 20
+	capacity, senderOnly := strings.CutPrefix(parts[1], "send-")
+	limit, err = strconv.Atoi(capacity)
+	minimum := 1
+	if senderOnly {
+		minimum = 2
+	}
+	return parts[0], limit, senderOnly, err == nil && limit >= minimum && limit <= 20
 }
 
 type groupRegistry struct {
@@ -56,10 +62,11 @@ type groupRegistry struct {
 }
 
 type groupRoom struct {
-	peers   map[uint32]*groupMember
-	next    uint32
-	limit   int
-	expires time.Time
+	peers      map[uint32]*groupMember
+	next       uint32
+	limit      int
+	senderOnly bool
+	expires    time.Time
 }
 
 type groupMember struct {
@@ -69,7 +76,7 @@ type groupMember struct {
 }
 
 func (s *server) serveGroup(c *comm.Comm, room string, confirm func(string) error) error {
-	id, limit, _ := parseGroupRoom(room)
+	id, limit, senderOnly, _ := parseGroupRoom(room)
 	g := &s.groups
 	g.Lock()
 	if g.rooms == nil {
@@ -83,9 +90,9 @@ func (s *server) serveGroup(c *comm.Comm, room string, confirm func(string) erro
 	case limit != 0 && len(g.rooms) >= s.maxRoomsOpen:
 		rejected = "group unavailable"
 	case limit != 0:
-		r = &groupRoom{peers: make(map[uint32]*groupMember), limit: limit, expires: time.Now().Add(groupLifetime)}
+		r = &groupRoom{peers: make(map[uint32]*groupMember), limit: limit, senderOnly: senderOnly, expires: time.Now().Add(groupLifetime)}
 		g.rooms[id] = r
-	case r == nil || r.peers[GroupOwner] == nil:
+	case r == nil || r.senderOnly != senderOnly || r.peers[GroupOwner] == nil:
 		rejected = "group unavailable"
 	case len(r.peers) >= r.limit+1 || r.next >= 101:
 		rejected = "group full"
@@ -171,7 +178,7 @@ func (s *server) serveGroup(c *comm.Comm, room string, confirm func(string) erro
 		g.Lock()
 		dst := r.peers[target]
 		switch {
-		case dst == nil:
+		case dst == nil || (r.senderOnly && self != GroupOwner && target != GroupOwner):
 			if op == groupOpen {
 				select {
 				case m.out <- makeGroupFrame(groupEnd, target, key, nil):

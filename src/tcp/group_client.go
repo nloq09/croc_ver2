@@ -23,14 +23,15 @@ const (
 
 // Group multiplexes opaque streams over one authenticated relay connection.
 type Group struct {
-	wire    *comm.Comm
-	ctx     context.Context
-	cancel  context.CancelFunc
-	id      uint32
-	out     chan groupWrite
-	mu      sync.Mutex
-	streams map[groupAddress]*groupStream
-	changed chan struct{}
+	wire       *comm.Comm
+	ctx        context.Context
+	cancel     context.CancelFunc
+	id         uint32
+	senderOnly bool
+	out        chan groupWrite
+	mu         sync.Mutex
+	streams    map[groupAddress]*groupStream
+	changed    chan struct{}
 }
 
 type groupAddress struct {
@@ -82,9 +83,19 @@ func JoinGroup(ctx context.Context, relay, password, id string) (*Group, error) 
 	return connectGroup(ctx, relay, password, id, "join")
 }
 
+// CreateDistributionGroup opens a room that forwards streams only to or from its owner.
+func CreateDistributionGroup(ctx context.Context, relay, password, id string, limit int) (*Group, error) {
+	return connectGroup(ctx, relay, password, id, "send-"+strconv.Itoa(limit))
+}
+
+func JoinDistributionGroup(ctx context.Context, relay, password, id string) (*Group, error) {
+	return connectGroup(ctx, relay, password, id, "receive")
+}
+
 func connectGroup(ctx context.Context, relay, password, id, operation string) (*Group, error) {
 	room := groupPrefix + id + "/" + operation
-	if _, _, valid := parseGroupRoom(room); !valid {
+	_, limit, senderOnly, valid := parseGroupRoom(room)
+	if !valid {
 		return nil, ErrGroupProtocol
 	}
 	auth, stop := context.WithTimeout(ctx, 10*time.Second)
@@ -106,22 +117,23 @@ func connectGroup(ctx context.Context, relay, password, id, operation string) (*
 		return nil, ErrGroupProtocol
 	}
 	member := binary.BigEndian.Uint32(welcome[1:])
-	if member < GroupOwner || (member == GroupOwner) != (operation != "join") {
+	if member < GroupOwner || (member == GroupOwner) != (limit != 0) {
 		wire.Close()
 		return nil, ErrGroupProtocol
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	g := &Group{wire: wire, ctx: ctx, cancel: cancel, id: member, out: make(chan groupWrite, 16), streams: make(map[groupAddress]*groupStream), changed: make(chan struct{})}
+	g := &Group{wire: wire, ctx: ctx, cancel: cancel, id: member, senderOnly: senderOnly, out: make(chan groupWrite, 16), streams: make(map[groupAddress]*groupStream), changed: make(chan struct{})}
 	context.AfterFunc(ctx, wire.Close)
 	go g.read()
 	go g.write()
 	return g, nil
 }
 
-func (g *Group) ID() uint32 { return g.id }
-func (g *Group) Close()     { g.cancel(); g.wire.Close() }
+func (g *Group) ID() uint32       { return g.id }
+func (g *Group) Close()           { g.cancel(); g.wire.Close() }
+func (g *Group) SenderOnly() bool { return g.senderOnly }
 
-// Allow enables peer-to-peer routing after the owner authenticated the member.
+// Allow marks a member as authenticated. Peer routing remains disabled in distribution rooms.
 func (g *Group) Allow(ctx context.Context, member uint32) error {
 	if g.id != GroupOwner || member <= GroupOwner {
 		return ErrGroupProtocol

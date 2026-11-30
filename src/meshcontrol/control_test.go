@@ -89,18 +89,52 @@ func eventually(t *testing.T, description string, predicate func() bool) {
 func coordinatorFixture(t *testing.T) (*Coordinator, Options, context.Context, context.CancelFunc) {
 	t.Helper()
 	ctx, addr, drop := relayFixture(t)
-	code, e := NewInvitation()
+	code, e := NewChunkInvitation()
 	if e != nil {
 		t.Fatal(e)
 	}
-	o := Options{Relay: addr, Password: "private-pass", Invitation: code}
-	a, e := Listen(ctx, o, trustedFixture(t))
+	trusted := trustedFixture(t)
+	o := Options{Relay: addr, Password: "private-pass", Invitation: code, Chunks: testChunkHandler{trusted}}
+	a, e := Listen(ctx, o, trusted)
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(a.Close)
 	return a, o, ctx, drop
 }
+
+// testChunkHandler keeps the chunk link active while the tests exercise
+// membership and ticket handling. File I/O is covered in meshexchange.
+type testChunkHandler struct{ trusted *mesh.TrustedManifest }
+
+func (h testChunkHandler) Identity() (mesh.SwarmID, string) {
+	snapshot := h.trusted.Snapshot()
+	return snapshot.Swarm, snapshot.Digest
+}
+
+func (h testChunkHandler) Bootstrap(_ context.Context, _ *Session, _ bool, swarm mesh.SwarmID, digest string) error {
+	if expectedSwarm, expectedDigest := h.Identity(); swarm != expectedSwarm || digest != expectedDigest {
+		return ErrAuth
+	}
+	return nil
+}
+
+func (testChunkHandler) Run(ctx context.Context, link ChunkLink) error {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-link.Receive:
+		case <-ticker.C:
+			if err := link.Send(json.RawMessage("{}")); err != nil {
+				return err
+			}
+		}
+	}
+}
+
 func joinFixture(t *testing.T, ctx context.Context, o Options, seed bool) *Node {
 	t.Helper()
 	n, e := Join(ctx, o, seed)
@@ -111,13 +145,13 @@ func joinFixture(t *testing.T, ctx context.Context, o Options, seed bool) *Node 
 	return n
 }
 
-func TestThreePeersDiscoverConfirmMetadataRevokeLeaveRejoin(t *testing.T) {
+func TestThreePeersDiscoverRevokeLeaveRejoin(t *testing.T) {
 	a, o, ctx, _ := coordinatorFixture(t)
 	peers := []*Node{joinFixture(t, ctx, o, true), joinFixture(t, ctx, o, false), joinFixture(t, ctx, o, true)}
 	eventually(t, "all three real pair links authenticated", func() bool {
 		for _, n := range peers {
 			s := n.Snapshot()
-			if s.Peers != 2 || s.ConnectedLinks != 2 || s.AuthenticatedMetadata < 2 || s.AuthenticatedPings < 2 {
+			if s.Peers != 2 || s.ConnectedLinks != 2 {
 				return false
 			}
 		}
